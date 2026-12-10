@@ -91,6 +91,15 @@ what host protection did to a workload ([Workloads](/oarbank/operate/workloads#h
 | `PREEMPT_SITE` | A network-heavy job was released for its site (it could not pause, or paused too long) | Nothing: requeued, never charged |
 | `TRANSFER_PAUSED`, `TRANSFER_RESUMED`, `SITE_PAUSE`, `SITE_RESUME` | The agent paused and resumed transfers and network-heavy jobs for the site | Nothing |
 
+### Run-to-completion jobs
+
+| Code | Meaning | What you do |
+|---|---|---|
+| `WAITING_FOR_FULL_SPEED` | A run-to-completion job waits for a node where nothing in host protection acts on fleet work | Nothing: it starts when a node is at full speed (the node page says why one is not) |
+| `EXCLUSIVE_CLASS_BUSY` | A run-to-completion job waits: another job of its exclusive class runs on that node | Nothing: it starts when that one ends, or on another node |
+| `PREEMPT_RTC` | A run-to-completion job was stopped instead of slowed, because host protection had to act; requeued | Nothing: never charged to the job or the node |
+| `RTC_STOP` | The agent released run-to-completion jobs instead of slowing them | Nothing |
+
 ### Protection, co-tenancy and the GPU duty
 
 | Code | Meaning | What you do |

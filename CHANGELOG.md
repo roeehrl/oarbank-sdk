@@ -14,6 +14,26 @@ What changed in each oarbank-sdk release, for module authors. The core's changel
   Without them a sandboxed doctor found no Vulkan device and no OpenCL platform where the host found both. The rest of
   sysfs stays closed. Applies from the next core release.
 
+## 1.9.0 (unreleased)
+
+For Oarbank core 2.12. Everything is additive within manifest 1; the new keys need `requires.core >= 2.12`.
+
+### Changed
+
+- **A container's network is its own grant** ([spec/sandbox.md](spec/sandbox.md#open-network)). From core 2.12,
+  `container.run` with `network = true` needs `[sandbox.net] open = ["containers"]`, a separately approved full-trust
+  grant, whatever `net.mode` is (`egress-any` included); without it the broker answers `network_not_granted`. The owner
+  can turn it off per node or fleet; the broker then answers `network_disabled`, also for a run it stopped.
+  `oarbank-sdk check` says when a module's containers would have no network.
+
+### New
+
+- **Run-to-completion stages** ([spec/manifest.md](spec/manifest.md#run-to-completion-stages)):
+  `stages[].run_to_completion = true` and an optional `exclusive = "<class>"`. Such a job runs only on a node at full
+  speed, never beside another job of its class, and is stopped and requeued (`preempt_rtc`, not charged) instead of
+  being slowed when host protection must act. `oarbank-sdk check` warns about a run-to-completion stage that keeps
+  checkpoints, runs longer than 30 minutes, or whose runner is not `cancellable`.
+
 ## 1.8.0 (2026-10-15)
 
 For Oarbank core 2.11.0. Everything is additive within manifest 1 and module protocol 1. The cleanup stage needs

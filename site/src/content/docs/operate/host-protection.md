@@ -125,6 +125,19 @@ listing and the read; on a busy machine those used to switch such rules on and o
 - **Delegated processes**: with the node setting `delegated_processes` on, a `delegate` rule lets protection pause and
   lower a program of yours ([Delegated processes](/oarbank/operate/delegated-processes)).
 
+## Run-to-completion jobs: stopped, never slowed
+
+New in 2.12. A module may mark a stage `run_to_completion` when a slowed run gives a wrong result, not just a late
+one (tests with real deadlines, benchmarks). Your protection still wins; only the way such a job yields changes:
+
+- It starts only on a node at **full speed**: nothing in protection acting on fleet work there, no memory pressure, no
+  A/B measurement, nominal thermal state, and its site holding no upload phase. The node page says whether a node is at
+  full speed, and why not. While it is not, the job waits (`WAITING_FOR_FULL_SPEED` in **Why is this job pending?**).
+- A stage may also be `exclusive` within a class: then only one job of that class runs on a node at a time
+  (`EXCLUSIVE_CLASS_BUSY`).
+- While it runs, protection never lowers, throttles or pauses it. When a rule would, the agent stops the job and
+  requeues it at once (`PREEMPT_RTC`); that is never counted against the job or the node.
+
 ## The node's own rules
 
 Besides the rules from the coordinator, a node can carry a local file, `protection.json` beside the agent's home. The
