@@ -84,7 +84,7 @@ key = "keys/tasks.pub"
 | `net.mode = "none"` (default) | No network at all. |
 | `net.mode = "egress-allowlist"` | Only the `allow` hosts, `host[:port]` with port 443 by default and `*.` for subdomains, never IP addresses. Traffic goes through **the agent's local proxy**, which enforces the list and refuses a name that resolves to a non-public address (loopback, link-local, private, multicast); `oarbank_sdk.egress_proxy` is the reference. The agent sets `HTTPS_PROXY`/`HTTP_PROXY`/`ALL_PROXY`; the backend blocks every other route. |
 | `net.mode = "egress-any"` | Outbound connections to any public address, plus DNS. A separately approved **full-trust** grant. |
-| `net.open` | Scopes that get **open network**, independent of `mode`: `containers` (core 2.12) lets `container.run` ask for `network = true` and run on the runtime's bridge network, which reaches any address, including the node's local network and, through the container VM, the host's loopback services. A separately approved **full-trust** grant; `egress-any` does not imply it. The owner can refuse it per node or fleet (the `open_network.disable` kill switch, the `open_network` setting, which managed policy may force off) ([Open network](#open-network)). |
+| `net.open` | Scopes that get **open network**, independent of `mode`: `containers` (core 2.12) lets `container.run` ask for `network = true` and run on the runtime's bridge network, which reaches any address, including the node's local network and, through the container VM, the host's loopback services. A separately approved **full-trust** grant; `egress-any` does not imply it. The owner can refuse it per node or fleet (the `network.disable_open` kill switch, the `open_network` setting, which managed policy may force off) ([Open network](#open-network)). |
 | `net.inbound` | Connections from the internet on nodes the owner assigns: the **agent** listens, and hands each connection it accepts to the endpoint service that lists the listener. A top-risk grant, independent of `net.mode` ([Inbound listeners](#inbound-listeners)). |
 | `tools` | Read and execute one installation of each host tool, detected and version-checked on the node, never a path the module names: see [Host tools](#host-tools). The process finds each in `OARBANK_TOOLS_FILE`. `trust = "code-exec"` flags tools that run arbitrary code (a JVM, an interpreter, a shell) in the approval UI. On Windows, any readable binary is executable. |
 | `devices.gpu = "compute"` | GPU compute through the platform's APIs, with no display server. Flagged at approval: it widens the kernel surface. |
@@ -332,8 +332,8 @@ open  = ["containers"]          # full trust: containers may reach any address
   Mac's loopback services through the container VM).
 - With it, `network = true` runs the container on the runtime's bridge network. The approval screen shows the grant as
   full trust, by module version digest, like every other grant.
-- The owner can turn open networking off for a node or the whole fleet (`open_network.disable`, reversed by
-  `open_network.resume`) and per machine with the `open_network` setting, which managed policy may force off. Then
+- The owner can turn open networking off for a node or the whole fleet (`network.disable_open`, reversed by
+  `network.resume_open`) and per machine with the `open_network` setting, which managed policy may force off. Then
   `network = true` is refused with `network_disabled`, and a container already running with open networking is stopped
   (its run answers `network_disabled`).
 - Bootstrap jobs and cleanup runs never get containers, so never the grant.
