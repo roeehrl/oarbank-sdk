@@ -6,6 +6,19 @@ What changed in each oarbank-sdk release, for module authors. The core's changel
 
 ## Unreleased
 
+### Added
+
+- **Host sessions** ([spec/sandbox.md](spec/sandbox.md#host-sessions), manifest rule 26). A module can run tools no
+  sandbox can hold (Xcode's `xcodebuild` and `simctl`, the Simulator, Virtualization-framework VM tools) as a pooled
+  local account the owner provisions on a macOS node: `[sandbox].host_session = { pool, network }` and a stage that
+  reserves the core pool (`requires.pools = { host_session = 1 }`). The runner stays sandboxed and runs commands through
+  its broker: `oarbank_sdk.broker.host_session_run(argv, cwd, env, timeout_s, stdin, share, on_output)`; `status`
+  reports `host_session`. The highest-trust grant: approved by digest and assigned to nodes by the owner; `network =
+  "open"` is a separately approved open-network grant. Needs `requires.core >= 2.12`.
+- **The conformance kit's host_session suite** ([spec/conformance.md](spec/conformance.md)): on macOS the kit plays a
+  host session (`oarbank_sdk.hostsession_ref`, as the developer's account) for the reference checks, the fixtures'
+  `host_session_specs`, and every golden and runner spec of a host-session stage; elsewhere it skips them.
+
 ### Changed
 
 - **On Linux, the GPU grant also lets the sandbox read the GPU's sysfs**

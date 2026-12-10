@@ -276,7 +276,7 @@ Cross-field rules are in [manifest.md](manifest.md).
 | `operations[].preview` | bool | `false` | Implements op.plan (required when the effective tier is T2/T3). |
 | `cli` | CLI (optional) |  |  |
 | `cli.exec` | list of str | required | [beta] Module CLI; `oarbank cli <module> ...` runs it on the coordinator, sandboxed, with a token scoped to the module (OARBANKD_URL, OARBANK_TOKEN). |
-| `sandbox` | SandboxSection | `"contract=1 net=SandboxNet(mode='none', allow=[], inbound=[]) tools=[] devices=SandboxDevices(gpu='none') containers=[] container_sets=[] exec_writable=False folders=[]"` |  |
+| `sandbox` | SandboxSection | `"contract=1 net=SandboxNet(mode='none', allow=[], inbound=[]) tools=[] devices=SandboxDevices(gpu='none') containers=[] container_sets=[] exec_writable=False folders=[] host_session=None"` |  |
 | `sandbox.contract` | `1` | `1` | [beta] Sandbox contract version. |
 | `sandbox.net` | SandboxNet | `"mode='none' allow=[] inbound=[]"` |  |
 | `sandbox.net.mode` | str | `"none"` | [beta] Open set. `none`; `egress-allowlist`: only the `allow` hosts, through the agent's local proxy (the SDK sets HTTPS_PROXY/ALL_PROXY); `egress-any`: any public address, a separately approved full-trust grant. Never loopback or link-local, never listening. |
@@ -315,6 +315,9 @@ Cross-field rules are in [manifest.md](manifest.md).
 | `sandbox.folders` | list of FolderGrant | `[]` | [beta] Folders on the node (registry ids the operator maps to a path per node) the runner may read, or write into as an outbox. Needs requires.core >= 2.5. |
 | `sandbox.folders[].id` | str | required | [beta] Logical folder id, e.g. `inputs`. |
 | `sandbox.folders[].access` | `"read"` \| `"write"` | required | [beta] `read`: read the folder's files and listings, never write. `write`: an outbox: create files and directories and write them, never read, list, rename or delete anything there (files it creates may replace files there). |
+| `sandbox.host_session` | HostSessionRequest (optional) |  | [beta] Run commands as a pooled local account outside the sandbox, through the broker (stages reserve the `host_session` pool): the highest-trust grant. Needs requires.core >= 2.12. |
+| `sandbox.host_session.pool` | str | required | [beta] The name of the account pool on the node (`oarbank-node host-session-pool create <pool>`). A release carries this name, never account names. |
+| `sandbox.host_session.network` | `"none"` \| `"allowlist"` \| `"open"` | `"none"` | [beta] The session's network, enforced per account by the node's packet filter: `none`; `allowlist`: only the hosts of `sandbox.net.allow`, through the agent's proxy (needs `sandbox.net.mode = "egress-allowlist"`); `open`: any address but loopback and link-local, a separately approved open-network grant. |
 | `bundle` | BundleSection | `"executables=[] platform_files={}"` |  |
 | `bundle.executables` | list of str | `[]` | [stable] Globs (bundle paths) of files that get mode 755; every other file is 644. The argv[0] of every native exec is executable too. Modes never come from the build host's filesystem. |
 | `bundle.platform_files` | table str → list of str | `{}` | [beta] Glob (bundle path) -> the platforms or OSes whose nodes receive the matching files; a file matched by several globs goes to each one's platforms, and unmatched files go everywhere. The coordinator and the CLI always have the whole bundle. Needs requires.core >= 2.2. |

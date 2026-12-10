@@ -83,7 +83,7 @@ is an argv array, never a shell string.
 The models enforce these, beyond the per-field types:
 
 1. Stage names are unique. `after` must name another stage, and stage dependencies form no cycle.
-2. Every pool a stage requires (`pools` or `needs_pools`) is provided by a declared service. Every required capability is provided by a service or a probe.
+2. Every pool a stage requires (`pools` or `needs_pools`) is provided by a declared service, or is a core pool the module's grants bring (`containers` and `gpu` with containers, `host_session` with a host session). Every required capability is provided by a service or a probe.
 3. If services or probes are declared, `requires.service_protocol` lists at least one major.
 4. `results.value.field` is a declared result field.
 5. A module with more than one stage that jobs run (the cleanup stage does not count) implements `result.merge` (listed in `coordinator.capabilities`). The `campaign.tick.results` capability requires `campaign.tick`.
@@ -110,6 +110,7 @@ The models enforce these, beyond the per-field types:
     - **2.10:** `sandbox.net.inbound`, `services[].listeners`, `[[workloads]]`, `requires.workload_protocol`, the
       coordinator capability `workload.report` and `coordinator.workload_effects`.
     - **2.11:** `stages[].cleanup`.
+    - **2.12:** `sandbox.host_session` and a stage reserving the `host_session` pool.
 
     Every entry of `requires.features` is one this SDK knows.
 13. Every bundle path a node exec names (argv[0], or the script a `python` exec runs) reaches each platform that runs it under `bundle.platform_files`. `datasets.platform_bound` kinds are declared kinds.
@@ -161,6 +162,12 @@ The models enforce these, beyond the per-field types:
     lists no secrets and sets no `checkpoint` or `placement`. A module has at least one other stage. The cleanup stage
     is not counted as standalone (rule 14) or as a stage for `result.merge` (rule 5), and it never compares
     ([Cleanup stage](#cleanup-stage)).
+26. Host sessions ([sandbox.md](sandbox.md#host-sessions)): `sandbox.host_session.pool` matches
+    `^[a-z][a-z0-9-]{0,31}$` and `network` is `none` (default), `allowlist` or `open`; `allowlist` needs
+    `sandbox.net.mode = "egress-allowlist"` (the same `allow` list applies). A stage that reserves the core pool
+    `host_session` reserves exactly one token and needs `sandbox.host_session`; a module that requests it has at least
+    one such stage. `host_session` is never in `needs_pools`, and bootstrap and cleanup stages never reserve it (rules
+    15 and 25). No service provides `host_session`, `containers` or `gpu`.
 
 A module may offer both forms of an evaluation. For example, render declares a single `eval` stage and a `render → score` chain; the operator's pipeline setting picks the form for jobs that name no stage. A module may also declare standalone utility stages (an ingestion `sync`, a `fetch` that provisions tools) and enqueue jobs that name them; it then marks its evaluation stage `default = true`.
 

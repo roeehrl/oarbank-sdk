@@ -42,6 +42,7 @@ SDK16_KEYS_CORE = (2, 9)          # SDK 1.6: host tool version constraints and a
 INBOUND_KEYS_CORE = (2, 10)       # inbound listeners: sandbox.net.inbound and services[].listeners
 WORKLOAD_KEYS_CORE = (2, 10)      # workloads (supervised long-running daemons, seat leases) and workload reports
 CLEANUP_KEYS_CORE = (2, 11)       # cleanup stages: run on a node before the core deletes what the module left there
+HOST_SESSION_KEYS_CORE = (2, 12)  # host sessions: sandbox.host_session and a stage reserving the host_session pool
 KNOWN_FEATURES = ("placement",)          # requires.features this SDK understands (must-understand)
 ENV_NAME = r"^[A-Z][A-Z0-9_]*$"
 # Variables the agent or the host sets itself (spec/runner-protocol.md, spec/platforms.md "Environment per OS"); a
@@ -229,6 +230,8 @@ class MoveSection(Contract):
 
 IMAGE_REF = r"^[a-z0-9][a-z0-9._/:-]*@sha256:[0-9a-f]{64}$"
 CORE_POOLS = ("containers", "gpu")              # pools the agent itself provides
+HOST_SESSION_POOL = "host_session"              # the core pool of a host session's slots (core 2.12)
+HOST_POOL_NAME = r"^[a-z][a-z0-9-]{0,31}$"
 SERVICE_ENV_PREFIX = "OARBANK_SERVICE_"         # + the endpoint service's name, upper-cased: a job's connector
 RESERVED_CAPABILITY_PREFIXES = ("os.", "arch.", "gpu.", "containers.", "oarbank.")
 HOST_PATTERN = r"^(\*\.)?[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*(:[0-9]{1,5})?$"
@@ -419,6 +422,20 @@ class SandboxDevices(Contract):
         "isolation, so it is flagged at approval)."))
 
 
+class HostSessionRequest(Contract):
+    """A host session (spec/sandbox.md, "Host sessions"): stages that reserve the `host_session` pool hold one slot of a
+    pool of dedicated, non-admin local accounts the owner provisions on a node, and their runner runs commands there
+    through the broker's `host_session.run`, outside the module sandbox. The highest-trust grant: approved by digest,
+    assigned to nodes by the owner. [beta]"""
+    pool: Annotated[str, Field(pattern=HOST_POOL_NAME)] = Field(description=(
+        "[beta] The name of the account pool on the node (`oarbank-node host-session-pool create <pool>`). A release "
+        "carries this name, never account names."))
+    network: Literal["none", "allowlist", "open"] = Field("none", description=(
+        "[beta] The session's network, enforced per account by the node's packet filter: `none`; `allowlist`: only the "
+        "hosts of `sandbox.net.allow`, through the agent's proxy (needs `sandbox.net.mode = \"egress-allowlist\"`); "
+        "`open`: any address but loopback and link-local, a separately approved open-network grant."))
+
+
 class SandboxSection(Contract):
     """What the module's node-side processes (runner, services, probes) need beyond their bundle, runtime, data and work
     directories (spec/sandbox.md). Every request is shown to an operator, who approves it for each module version before
@@ -441,6 +458,9 @@ class SandboxSection(Contract):
     folders: list[FolderGrant] = Field(default_factory=list, description=(
         "[beta] Folders on the node (registry ids the operator maps to a path per node) the runner may read, or write into "
         "as an outbox. Needs requires.core >= 2.5."))
+    host_session: HostSessionRequest | None = Field(None, description=(
+        "[beta] Run commands as a pooled local account outside the sandbox, through the broker (stages reserve the "
+        "`host_session` pool): the highest-trust grant. Needs requires.core >= 2.12."))
 
     @field_validator("tools")
     @classmethod
@@ -462,7 +482,8 @@ class SandboxSection(Contract):
 
     def requests(self) -> bool:
         return bool(self.net.mode != "none" or self.tools or self.devices.gpu != "none" or self.containers
-                    or self.container_sets or self.exec_writable or self.folders or self.net.inbound)
+                    or self.container_sets or self.exec_writable or self.folders or self.net.inbound
+                    or self.host_session is not None)
 
     def runs_containers(self) -> bool:
         return bool(self.containers or self.container_sets)
@@ -1092,10 +1113,12 @@ class Manifest(Contract):
             ("services[].listeners", any(s.listeners for s in self.services)),
         ]
         cleanup = [("stages[].cleanup", any(s.cleanup for s in self.stages))]
+        host = [("sandbox.host_session", self.sandbox.host_session is not None),
+                ("a stage reserving the host_session pool", any(HOST_SESSION_POOL in s.requires.pools for s in self.stages))]
         return (out + [(k, SDK13_KEYS_CORE) for k, on in sdk13 if on] + [(k, BOOTSTRAP_KEYS_CORE) for k, on in sdk14 if on]
                 + [(k, SDK15_KEYS_CORE) for k, on in sdk15 if on] + [(k, SDK16_KEYS_CORE) for k, on in sdk16 if on]
                 + [(k, INBOUND_KEYS_CORE) for k, on in inbound if on] + [(k, WORKLOAD_KEYS_CORE) for k, on in workloads if on]
-                + [(k, CLEANUP_KEYS_CORE) for k, on in cleanup if on])
+                + [(k, CLEANUP_KEYS_CORE) for k, on in cleanup if on] + [(k, HOST_SESSION_KEYS_CORE) for k, on in host if on])
 
     # ------------------------------------------------------------------------ stages
 
@@ -1250,14 +1273,19 @@ class Manifest(Contract):
                 seen.add(cur)
                 cur = after.get(cur)
         provided_pools = {p for svc in self.services for p in svc.provides.pools}
-        clash = provided_pools & set(CORE_POOLS)
+        clash = provided_pools & {*CORE_POOLS, HOST_SESSION_POOL}
         if clash:
             raise ValueError(f"pools {sorted(clash)} are provided by the agent itself; a service cannot provide them")
         if self.sandbox.runs_containers():
             provided_pools |= set(CORE_POOLS)
+        if self.sandbox.host_session is not None:
+            provided_pools.add(HOST_SESSION_POOL)
         provided_caps = {c for svc in self.services for c in svc.provides.capabilities} | {p.name for p in self.probes}
         for s in self.stages:
             for p in list(s.requires.pools) + s.requires.needs_pools:
+                if p == HOST_SESSION_POOL and p not in provided_pools:
+                    raise ValueError(f"stage {s.name!r} reserves the host_session pool, but the module requests no "
+                                     "[sandbox].host_session")
                 if p not in provided_pools:
                     raise ValueError(f"stage {s.name!r} needs pool {p!r} that no declared service provides")
             for c in s.requires.capabilities:
@@ -1292,6 +1320,7 @@ class Manifest(Contract):
         self._checkpoint_rules()
         self._gpu_api_rules()
         self._workload_rules()
+        self._host_session_rules()
         if len(self.job_stages()) > 1 and "result.merge" not in self.coordinator.capabilities:
             raise ValueError("a multi-stage module must implement result.merge (coordinator.capabilities)")
         if self.goldens and self.goldens.compare == "verb" and "golden.compare" not in self.coordinator.capabilities:
@@ -1524,6 +1553,29 @@ class Manifest(Contract):
             if not gpu.in_container or gpu.use == "none":
                 raise ValueError(f"stage {st.name!r} reserves the gpu pool: declare runner.gpu.in_container = true and "
                                  "runner.gpu.use = 'shared' or 'exclusive' (GPU admission applies to its jobs)")
+
+    def _host_session_rules(self):
+        """Host sessions (spec/manifest.md, rule 26; spec/sandbox.md, "Host sessions")."""
+        hs = self.sandbox.host_session
+        users = [s for s in self.stages if HOST_SESSION_POOL in s.requires.pools]
+        for s in self.stages:
+            if HOST_SESSION_POOL in s.requires.needs_pools:
+                raise ValueError(f"stage {s.name!r}: a host session is reserved (requires.pools), never only needed "
+                                 "(needs_pools)")
+        if hs is None:
+            if users:
+                raise ValueError(f"stage {users[0].name!r} reserves the host_session pool, but the module requests no "
+                                 "[sandbox].host_session")
+            return
+        if not users:
+            raise ValueError("[sandbox].host_session is requested but no stage reserves the host_session pool "
+                             "(requires.pools = { host_session = 1 })")
+        for s in users:
+            if s.requires.pools[HOST_SESSION_POOL] != 1:
+                raise ValueError(f"stage {s.name!r}: a job holds exactly one host session (host_session = 1)")
+        if hs.network == "allowlist" and self.sandbox.net.mode != "egress-allowlist":
+            raise ValueError("sandbox.host_session.network = 'allowlist' applies sandbox.net.allow: set "
+                             "sandbox.net.mode = 'egress-allowlist' with the hosts the session may reach")
 
     def _workload_rules(self):
         """Workloads (spec/manifest.md, rule 24)."""

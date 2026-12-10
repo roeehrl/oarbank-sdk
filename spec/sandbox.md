@@ -90,6 +90,7 @@ key = "keys/tasks.pub"
 | `containers` | The job's broker endpoint, for these digest-pinned images only. A stage that runs containers reserves the agent-provided `containers` pool. |
 | `container_sets` | The job's broker endpoint, for digest-pinned images under a registry and repository prefix that carry a cosign signature by a pinned key (or that a signed index lists), when the job lists them ([Image sets](#image-sets)). |
 | `exec_writable = true` | Runners may execute files they wrote into the data or work directory, such as downloaded tools. Windows cannot enforce `false` without application control, so nodes report it as `unavailable` there. |
+| `host_session` | `{pool, network}`: the job's broker runs commands as a pooled local account of the node, **outside the sandbox** ([Host sessions](#host-sessions)). The **highest-trust** grant: approved by digest, assigned to nodes by the owner. A stage that uses it reserves the core pool `host_session`. Core 2.12, macOS. |
 | `folders` | Runners only. Each id is a folder the operator maps to a path **per node** in the folder registry ([Folders](#folders)); the runner finds the granted ones in `OARBANK_FOLDERS_FILE`. `access = "read"`: read files and listings, never write or execute. `access = "write"`: an outbox: create files and directories and write them, never read, list, rename or delete anything there. |
 
 **Network rules, whatever the mode:**
@@ -312,6 +313,55 @@ Rosetta, Windows runs its own architecture only (WSLc has no emulation).
 - Files a container writes belong to the job's identity: rootless mode, or a user namespace, on Linux.
 - Exec bits and case sensitivity follow the host filesystem.
 - Containers die with their job.
+
+## Host sessions
+
+Some tools cannot run in any sandbox: on macOS, Xcode's `xcodebuild`, `xcrun simctl` and the Simulator, and VM tools
+built on the Virtualization framework need a user's launchd domain, its Mach and XPC services and a writable home of
+their own. A module whose version requests a host session, and whose node the owner assigned it to, runs them in one:
+
+```toml
+[sandbox]
+net = { mode = "egress-allowlist", allow = ["github.com"] }
+host_session = { pool = "macos-ci", network = "allowlist" }
+
+[[stages]]
+name = "macos"
+requires.pools = { host_session = 1 }
+```
+
+- **What it is.** A host session is a dedicated, hidden, non-admin local account from a pool the owner provisions on
+  the node (`oarbank-node host-session-pool create macos-ci --slots 2`), one account per slot. A job of a stage that
+  reserves `host_session` holds one slot for its whole attempt; while it waits for a free slot, explain says
+  `HOST_SESSION_BUSY`.
+- **Who runs what.** The runner stays in its sandbox and asks its broker (`OARBANK_BROKER`). The agent's root helper
+  starts each command as the slot's account, in that account's launchd user domain (headless: no GUI login), with a
+  fresh home.
+- **What the session reaches.** The job's work directory, read and write (except the work directory's `.grants/`,
+  where the module's secrets are), the `data:<path>` directories the runner `share`s (caches kept across jobs), and
+  what any local account may read. Never the runner's environment, its secrets file, other accounts' homes or the
+  agent's state.
+- **Network,** enforced per account by the node's packet filter: `none` (default); `allowlist`, the module's
+  `sandbox.net.allow` hosts through the agent's proxy (needs `net.mode = "egress-allowlist"`); `open`, any address
+  but loopback and link-local, a separately approved open-network grant. A node that cannot enforce the mode runs no
+  such job (`HOST_SESSION_NETWORK_UNENFORCED`). ICMP and a virtual machine's own NAT traffic are not filtered.
+- **Ends.** When the attempt ends (exit, timeout, stop, release, agent restart or crash), every process of the account
+  is killed, its home and temporary directories are wiped, the shares are revoked and the slot returns to the pool.
+  What one command leaves running (a booted simulator) lives until then, so commands of one attempt build on each
+  other.
+- **Protection.** The session's processes are the job's: paused, resumed and lowered with it, their memory counted.
+- **GUI.** Simulator windows, UI tests and screen capture need a logged-in (Aqua) session: only a pool whose single
+  account the owner set to log in automatically has one.
+
+| Request | Fields | Answer |
+|---|---|---|
+| `host_session.run` | `argv[]`, `cwd` (a PortablePath in the work directory, default `.`), `env{}`, `timeout_s` (default 3600), `stdin?` (a string), `share?` (`data:<path>` entries), `stream?` | `{ok, exit_code, signal, timed_out, pid, account, duration_s, stdout_path, stderr_path, stdout_tail, stderr_tail, shared{}}`; with `stream: true`, `{"event": "started", "pid", "account"}` and `{"event": "output", "stream", "text"}` lines come first |
+| `status` | | adds `host_session: {available, pool, accounts, free, network, account?, reason?}` |
+| any refusal | | `host_session_not_granted`, `host_session_unsupported` (not macOS, or not a system install), `host_session_unavailable`, `bad_request`, `bad_cwd`, `bad_share`, `cancelled` |
+
+A command that runs out of time is `ok` with `timed_out: true` and `exit_code: null`: the session's processes were
+killed, and the slot stays the job's. Runs of one job are serialized. The environment is what `env` names plus the
+session's `HOME`, `USER`, `LOGNAME`, `TMPDIR`, `PATH` and `LANG`. Use `oarbank_sdk.broker.host_session_run`.
 
 ## Image sets
 

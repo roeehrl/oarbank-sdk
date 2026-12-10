@@ -277,7 +277,7 @@ def node_policy(module: str, bundle, work, data, python: str | None = None, sand
     rw = [str(p) for p in (work, data) if p]
     net = sandbox.net.mode if sandbox else "none"
     return Policy(module=module, ro=ro, rw=rw, net=net, proxy_port=proxy_port if net == "egress-allowlist" else None,
-                  broker_socket=broker_socket if sandbox and sandbox.containers else None,
+                  broker_socket=broker_socket if sandbox and (sandbox.containers or sandbox.host_session) else None,
                   gpu=bool(sandbox and sandbox.devices.gpu != "none"), kind=kind, exe=python or sys.executable,
                   exec_rw=bool(sandbox and sandbox.exec_writable),
                   rd=[f["path"] for f in (granted or {}).values() if f["access"] == "read"],
