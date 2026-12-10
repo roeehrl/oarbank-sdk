@@ -84,6 +84,7 @@ key = "keys/tasks.pub"
 | `net.mode = "none"` (default) | No network at all. |
 | `net.mode = "egress-allowlist"` | Only the `allow` hosts, `host[:port]` with port 443 by default and `*.` for subdomains, never IP addresses. Traffic goes through **the agent's local proxy**, which enforces the list and refuses a name that resolves to a non-public address (loopback, link-local, private, multicast); `oarbank_sdk.egress_proxy` is the reference. The agent sets `HTTPS_PROXY`/`HTTP_PROXY`/`ALL_PROXY`; the backend blocks every other route. |
 | `net.mode = "egress-any"` | Outbound connections to any public address, plus DNS. A separately approved **full-trust** grant. |
+| `net.open` | Scopes that get **open network**, independent of `mode`: `containers` (core 2.12) lets `container.run` ask for `network = true` and run on the runtime's bridge network, which reaches any address, including the node's local network and, through the container VM, the host's loopback services. A separately approved **full-trust** grant; `egress-any` does not imply it. The owner can refuse it per node or fleet (the `open_network.disable` kill switch, the `open_network` setting, which managed policy may force off) ([Open network](#open-network)). |
 | `net.inbound` | Connections from the internet on nodes the owner assigns: the **agent** listens, and hands each connection it accepts to the endpoint service that lists the listener. A top-risk grant, independent of `net.mode` ([Inbound listeners](#inbound-listeners)). |
 | `tools` | Read and execute one installation of each host tool, detected and version-checked on the node, never a path the module names: see [Host tools](#host-tools). The process finds each in `OARBANK_TOOLS_FILE`. `trust = "code-exec"` flags tools that run arbitrary code (a JVM, an interpreter, a shell) in the approval UI. On Windows, any readable binary is executable. |
 | `devices.gpu = "compute"` | GPU compute through the platform's APIs, with no display server. Flagged at approval: it widens the kernel surface. |
@@ -290,10 +291,10 @@ the only IPC its confinement allows. Requests are one JSON object per line, one 
 
 | Request | Fields | Answer |
 |---|---|---|
-| `container.run` | `image` (an approved reference), `platform`, `args[]`, `entrypoint?`, `mounts[] {src, dst, ro}`, `env{}`, `workdir?`, `network` (only with an egress grant), `timeout_s`, `cpus?`, `mem_gb?`, `gpus?` (`"none"` or `"all"`; core 2.5) | `{ok, exit_code, stdout_tail, stderr_tail, stdout_path, stderr_path, duration_s}`; the full output is written into the work directory |
+| `container.run` | `image` (an approved reference), `platform`, `args[]`, `entrypoint?`, `mounts[] {src, dst, ro}`, `env{}`, `workdir?`, `network` (only with the `net.open` grant for `containers`), `timeout_s`, `cpus?`, `mem_gb?`, `gpus?` (`"none"` or `"all"`; core 2.5) | `{ok, exit_code, stdout_tail, stderr_tail, stdout_path, stderr_path, duration_s}`; the full output is written into the work directory |
 | `container.pull` | `image`, `platform` | `{ok}` once the image is present |
 | `status` | | `{ok, running, images[], gpus}`; `gpus` is `"all"` when this job may give its containers the GPU (it reserved the `gpu` pool and the node passes GPUs through), else `"none"` |
-| any refusal | | `{ok: false, error, detail}`: `image_not_approved`, `bad_mount`, `network_not_granted`, `gpu_not_granted`, `gpu_unavailable`, `registry_unavailable` (retryable), `runtime_unavailable`, `platform_unavailable` |
+| any refusal | | `{ok: false, error, detail}`: `image_not_approved`, `bad_mount`, `network_not_granted` (no `net.open` grant for `containers`), `network_disabled` (the owner turned open networking off on this node; also the answer of a run stopped by it), `gpu_not_granted`, `gpu_unavailable`, `registry_unavailable` (retryable), `runtime_unavailable`, `platform_unavailable` |
 
 **Mounts**
 - Mount sources are PortablePaths inside the work directory, or `data:<path>` inside the data directory.
@@ -312,6 +313,32 @@ Rosetta, Windows runs its own architecture only (WSLc has no emulation).
 - Files a container writes belong to the job's identity: rootless mode, or a user namespace, on Linux.
 - Exec bits and case sensitivity follow the host filesystem.
 - Containers die with their job.
+
+## Open network
+
+A container's network is not the module's `net.mode`: `mode` governs the module's own processes (the egress allowlist
+is enforced by the agent's proxy, which containers do not pass). A container gets network only with the separately
+approved grant `net.open = ["containers"]` (core 2.12):
+
+```toml
+[sandbox.net]
+mode  = "egress-allowlist"      # the runner, services and probes: these hosts only
+allow = ["api.example.com"]
+open  = ["containers"]          # full trust: containers may reach any address
+```
+
+- Without it, `container.run` with `network = true` is refused with `network_not_granted`, whatever `mode` is,
+  `egress-any` included: a bridge network reaches more than any mode (the node's local network, and on macOS the
+  Mac's loopback services through the container VM).
+- With it, `network = true` runs the container on the runtime's bridge network. The approval screen shows the grant as
+  full trust, by module version digest, like every other grant.
+- The owner can turn open networking off for a node or the whole fleet (`open_network.disable`, reversed by
+  `open_network.resume`) and per machine with the `open_network` setting, which managed policy may force off. Then
+  `network = true` is refused with `network_disabled`, and a container already running with open networking is stopped
+  (its run answers `network_disabled`).
+- Bootstrap jobs and cleanup runs never get containers, so never the grant.
+- A container network that enforces the module's own allowlist through the agent's proxy is planned; until then, fetch
+  what a container needs in the runner (through the allowlist) and mount it.
 
 ## Image sets
 
