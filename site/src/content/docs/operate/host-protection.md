@@ -3,7 +3,7 @@ title: Host protection
 description: "Host protection keeps Oarbank fleet work from harming the people using a node: set its mode and protected-process rules, canary them and read what it did."
 type: how-to
 platforms: [macos, linux, windows]
-core: '2.11.1'
+core: '2.12.0'
 sidebar:
   order: 9
 ---
@@ -11,7 +11,7 @@ sidebar:
 Nodes are computers people use. Every few seconds, host protection decides how much fleet work a node may run without
 harming its owner's own work: it holds new jobs back, lowers or pauses fleet jobs, or evicts them, and it only ever
 touches processes the agent started itself, or processes you delegated to it. You set it; a module can never declare or
-loosen it. This page covers Oarbank 2.11.1.
+loosen it. This page covers Oarbank 2.12.0.
 
 ## Protection is three settings
 
@@ -137,6 +137,7 @@ one (tests with real deadlines, benchmarks). Your protection still wins; only th
   (`EXCLUSIVE_CLASS_BUSY`).
 - While it runs, protection never lowers, throttles or pauses it. When a rule would, the agent stops the job and
   requeues it at once (`PREEMPT_RTC`); that is never counted against the job or the node.
+- Module authors: [Run a stage at full speed or not at all](/oarbank/build/run-to-completion).
 
 ## The node's own rules
 

@@ -3,13 +3,13 @@ title: Command-line reference
 description: "Oarbank command-line reference: every command an operator or module author runs, what it does and where it is installed on macOS, Linux and Windows."
 type: reference
 platforms: [macos, linux, windows]
-core: '2.11.1'
+core: '2.12.0'
 sidebar:
   order: 1
 ---
 
 Oarbank has six commands. Every one prints its full usage with `--help`, and `oarbank <command> --help` shows a
-command's own arguments. This page lists them as of Oarbank 2.11.1 and module SDK 1.8.0.
+command's own arguments. This page lists them as of Oarbank 2.12.0 and module SDK 1.9.0.
 
 | Command | Runs on | What it is |
 |---|---|---|
@@ -144,7 +144,18 @@ From 2.12 ([Containers](/oarbank/operate/containers#open-network-for-containers)
 | Command | What it does |
 |---|---|
 | `oarbank open-network status [--node N]` | Whether open container networking is allowed for the fleet and each node |
-| `oarbank open-network disable\|resume --node N \| --all` | The kill switch: no container gets open network on a node or the fleet (running ones stop), and undo it |
+| `oarbank open-network disable\|resume --node N \| --all` | The kill switch: no container or host session gets open network on a node or the fleet (running ones stop), and undo it |
+
+### Host sessions
+
+From 2.12, macOS nodes ([Give a module host sessions](/oarbank/operate/host-session-pools)). The pools themselves are
+made on the node with `oarbank-node host-session-pool`.
+
+| Command | What it does |
+|---|---|
+| `oarbank host-session list [<node> \| --node N] [--json]` | Each node's pools (slots, free, network modes proved) and the modules assigned there, and whether the node applied the assignment |
+| `oarbank host-session assign <node> <module> [--pool P]` | Let the module's approved host-session stages run on the node; it goes into the node's signed statement |
+| `oarbank host-session unassign <node> <module>` | Take it back: running sessions of the module there end |
 
 ### Host tools
 
@@ -227,7 +238,9 @@ administrator and never creates a second fleet over an existing one.
 | `oarbank-node check` | The same checks without joining: the code's format and expiry, DNS, the port, the coordinator's identity and certificate authority, the clock |
 | `oarbank-node status [--json] [--follow]` | Where the node is: not joined, waiting for approval, connected, or why joining failed |
 | `oarbank-node leave` | Forget the coordinator: the node's key, certificate, caches and logs go |
-| `oarbank-node doctor [--json]` | Status, the checks against the node's coordinator, and the container runtime |
+| `oarbank-node doctor [--json]` | Status, the checks against the node's coordinator, the container runtime and, from 2.12, the host-session pools |
+| `sudo oarbank-node host-session-pool create <pool> --slots N [--home-max-gb G] [--modules m1,m2] [--dry-run]` | macOS, 2.12: make a pool of N hidden, non-admin accounts for host sessions and install the root helper with the first pool ([Give a module host sessions](/oarbank/operate/host-session-pools)) |
+| `sudo oarbank-node host-session-pool list [--json]`, `sudo oarbank-node host-session-pool remove <pool> [--dry-run]` | The node's pools, and remove one with its accounts |
 | `oarbank-agent policy` | The managed policy in force, as JSON; a join code shows as `(set)` |
 | `oarbank-agent tools detect` | Detect the node's host tools now and print what was found (run as the agent's account) |
 | `oarbank-launcher --version` | The launcher's version (the agent itself updates through the coordinator: see `oarbank agent list`) |

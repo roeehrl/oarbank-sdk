@@ -2,8 +2,8 @@
 
 A module that needs Xcode, the Simulator or Virtualization-framework VMs asks for **host sessions**: its commands run
 as a dedicated local account from a pool you make on the Mac, outside the module sandbox. It is the highest trust you
-can give a module. This page shows how to set it up, what it means and how to take it back. The design is
-`docs/design/host-sessions.md` in the core repository.
+can give a module. This page shows how to set it up, what it means and how to take it back. What a module may ask
+for is in the [sandbox specification](../spec/sandbox.md#host-sessions).
 
 ## 1. Make a pool on the node
 
