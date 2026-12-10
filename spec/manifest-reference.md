@@ -105,6 +105,8 @@ Cross-field rules are in [manifest.md](manifest.md).
 | `stages[].checkpoint` | StageCheckpoint (optional) |  | [beta] The stage keeps portable checkpoints: the latest one a job's runner wrote is uploaded, and the job's next attempt, on any node, resumes from it. Needs the runner capability `checkpoint` and requires.core >= 2.5. |
 | `stages[].checkpoint.max_mb` | int | required | [beta] The largest checkpoint (all its files) the agent uploads, MB. |
 | `stages[].checkpoint.min_interval_s` | float | `600.0` | [beta] The agent uploads at most one checkpoint per interval; a checkpoint answering a checkpoint-then-stop request is always uploaded. |
+| `stages[].run_to_completion` | bool | `false` | [beta] Full speed or not at all: a job is admitted only on a node where host protection limits nothing (no active rule acting on fleet work, no pause, lowering, cap or uplink hold, no memory pressure), and while it runs protection never lowers, throttles, duty-cycles or pauses it: if protection must act, the agent stops it and requeues it (`preempt_rtc`, not charged). For results that are wrong, not merely slow, on a shared machine (deadline tests, benchmarks). Never on a bootstrap or cleanup stage. Needs requires.core >= 2.12. |
+| `stages[].exclusive` | str (optional) |  | [beta] With run_to_completion: a class name; a job is admitted only where no other job of a stage with the same class runs (`timing`: no two timing-sensitive jobs side by side). Needs requires.core >= 2.12. |
 | `stages[].requires` | StageRequires | `"capabilities=[] pools={} needs_pools=[] platforms=[] resources=Resources(cpu=1.0, mem_gb=1.0, network='normal')"` |  |
 | `stages[].requires.capabilities` | list of str | `[]` | [stable] Node capabilities that must be healthy (from probes/services). |
 | `stages[].requires.pools` | table str → int | `{}` | [stable] Countable pool tokens reserved for the job's lifetime. |
@@ -276,9 +278,9 @@ Cross-field rules are in [manifest.md](manifest.md).
 | `operations[].preview` | bool | `false` | Implements op.plan (required when the effective tier is T2/T3). |
 | `cli` | CLI (optional) |  |  |
 | `cli.exec` | list of str | required | [beta] Module CLI; `oarbank cli <module> ...` runs it on the coordinator, sandboxed, with a token scoped to the module (OARBANKD_URL, OARBANK_TOKEN). |
-| `sandbox` | SandboxSection | `"contract=1 net=SandboxNet(mode='none', allow=[], inbound=[]) tools=[] devices=SandboxDevices(gpu='none') containers=[] container_sets=[] exec_writable=False folders=[]"` |  |
+| `sandbox` | SandboxSection | `"contract=1 net=SandboxNet(mode='none', allow=[], inbound=[], open=[]) tools=[] devices=SandboxDevices(gpu='none') containers=[] container_sets=[] exec_writable=False folders=[] host_session=None"` |  |
 | `sandbox.contract` | `1` | `1` | [beta] Sandbox contract version. |
-| `sandbox.net` | SandboxNet | `"mode='none' allow=[] inbound=[]"` |  |
+| `sandbox.net` | SandboxNet | `"mode='none' allow=[] inbound=[] open=[]"` |  |
 | `sandbox.net.mode` | str | `"none"` | [beta] Open set. `none`; `egress-allowlist`: only the `allow` hosts, through the agent's local proxy (the SDK sets HTTPS_PROXY/ALL_PROXY); `egress-any`: any public address, a separately approved full-trust grant. Never loopback or link-local, never listening. |
 | `sandbox.net.allow` | list of str | `[]` | [beta] `host[:port]` entries (a leading `*.` matches subdomains); never IP addresses or CIDRs. Required with egress-allowlist; port defaults to 443. |
 | `sandbox.net.inbound` | list of InboundListener | `[]` | [beta] Listeners the agent opens on nodes the owner assigns, each served by one endpoint service that lists it (`services[].listeners`); module code never listens. A grant approved by digest, independent of `mode` (answering an accepted connection is not egress). Needs requires.core >= 2.10. |
@@ -294,6 +296,7 @@ Cross-field rules are in [manifest.md](manifest.md).
 | `sandbox.net.inbound[].new_conns_per_ip_per_s` | float | `4.0` | [beta] New connections per second from one client address (a token bucket with a burst of twice the rate). |
 | `sandbox.net.inbound[].idle_timeout_s` | float | `120.0` | [beta] A connection with no bytes either way for this long is closed. |
 | `sandbox.net.inbound[].max_bytes_per_s` | float (optional) |  | [beta] A byte-rate cap for the listener, both directions together. Absent: none. |
+| `sandbox.net.open` | list of `"containers"` | `[]` | [beta] Scopes that get OPEN network, a separately approved full-trust grant independent of `mode`: `containers` lets `container.run` ask for `network = true` (the runtime's bridge network: any address, including the node's local network and, through the container VM, the host's loopback services). Without it a container has no network, whatever `mode` is; `egress-any` does not imply it. The owner can turn it off per node or fleet (kill switch, `open_network` setting). Needs requires.core >= 2.12. |
 | `sandbox.tools` | list of ToolGrant | `[]` | [beta] Host tools runners, services and probes may read and execute: fleet tool ids with version constraints, resolved per node to one detected installation each (OARBANK_TOOLS_FILE). |
 | `sandbox.tools[].id` | str | required | [beta] The fleet's tool definition id: `jdk` and `python` are built in; an admin defines others (`tools.define`). |
 | `sandbox.tools[].version` | str (optional) |  | [beta] Versions the module accepts, comma-separated clauses all of which hold: `=`, `!=`, `>`, `>=`, `<`, `<=`, `~>` (Nomad's version operators), e.g. `">=17, <22"`. Leave it out for any version. Needs requires.core >= 2.9. |
@@ -315,6 +318,9 @@ Cross-field rules are in [manifest.md](manifest.md).
 | `sandbox.folders` | list of FolderGrant | `[]` | [beta] Folders on the node (registry ids the operator maps to a path per node) the runner may read, or write into as an outbox. Needs requires.core >= 2.5. |
 | `sandbox.folders[].id` | str | required | [beta] Logical folder id, e.g. `inputs`. |
 | `sandbox.folders[].access` | `"read"` \| `"write"` | required | [beta] `read`: read the folder's files and listings, never write. `write`: an outbox: create files and directories and write them, never read, list, rename or delete anything there (files it creates may replace files there). |
+| `sandbox.host_session` | HostSessionRequest (optional) |  | [beta] Run commands as a pooled local account outside the sandbox, through the broker (stages reserve the `host_session` pool): the highest-trust grant. Needs requires.core >= 2.12. |
+| `sandbox.host_session.pool` | str | required | [beta] The name of the account pool on the node (`oarbank-node host-session-pool create <pool>`). A release carries this name, never account names. |
+| `sandbox.host_session.network` | `"none"` \| `"allowlist"` \| `"open"` | `"none"` | [beta] The session's network, enforced per account by the node's packet filter: `none`; `allowlist`: only the hosts of `sandbox.net.allow`, through the agent's proxy (needs `sandbox.net.mode = "egress-allowlist"`); `open`: any address but loopback and link-local, a separately approved open-network grant. |
 | `bundle` | BundleSection | `"executables=[] platform_files={}"` |  |
 | `bundle.executables` | list of str | `[]` | [stable] Globs (bundle paths) of files that get mode 755; every other file is 644. The argv[0] of every native exec is executable too. Modes never come from the build host's filesystem. |
 | `bundle.platform_files` | table str → list of str | `{}` | [beta] Glob (bundle path) -> the platforms or OSes whose nodes receive the matching files; a file matched by several globs goes to each one's platforms, and unmatched files go everywhere. The coordinator and the CLI always have the whole bundle. Needs requires.core >= 2.2. |

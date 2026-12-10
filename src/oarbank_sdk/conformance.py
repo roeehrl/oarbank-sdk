@@ -649,7 +649,8 @@ class Grants:
                       "NO_PROXY": ""})
         return e
 
-    def policy(self, man, root, ws, data, kind="runner", bootstrap: bool = False, cleanup: bool = False):
+    def policy(self, man, root, ws, data, kind="runner", bootstrap: bool = False, cleanup: bool = False,
+               broker_socket: str | None = None):
         from . import sandbox as S
         # the grants directory (tools.json, settings.json) is readable like the agent's per-job files, and so is the SDK
         # the host provides to every module process (an agent's node runtime has it installed)
@@ -660,7 +661,7 @@ class Grants:
         if cleanup:
             return S.node_policy(man.module.id, root, ws, data, sandbox=man.sandbox.for_cleanup(), kind=kind,
                                  tool_paths=[str(self.dir / "cleanup"), sdk], proxy_port=self.proxy.port if self.proxy else None)
-        return S.node_policy(man.module.id, root, ws, data, sandbox=man.sandbox, kind=kind,
+        return S.node_policy(man.module.id, root, ws, data, sandbox=man.sandbox, kind=kind, broker_socket=broker_socket,
                              tool_paths=[i["path"] for ps in self.tools.values() for i in ps] + [str(self.dir), sdk],
                              proxy_port=self.proxy.port if self.proxy else None, folders=self.folders)
 
@@ -845,9 +846,16 @@ def _run(root: Path, man, env_doc: dict, fx: dict, locale: str = "C", stop: bool
         env["OARBANK_SECRETS_FILE"] = str(ws / ".grants" / "secrets.json")
     (ws / "control.json").write_text(json.dumps({"seq": 0}), encoding="utf-8")
     argv = _argv(run.exec, root) + ["run", "--spec", str(ws / "spec.json"), "--workdir", str(ws), "--out", str(ws / "result.json")]
+    ref = None
+    if not bootstrap and not cleanup and _host_session_stage(man, env_doc.get("stage")):
+        from .hostsession_ref import RefBroker
+        ref = RefBroker(ws, data).start()
+        env["OARBANK_BROKER"] = ref.endpoint
     conns, why = _connectors(root, man, env_doc.get("stage"), 1)
     if why:
         nudge.close()
+        if ref:
+            ref.close()
         return Outcome("service", None, None, why, ws)
     for c in conns:
         env.update(c.env)
@@ -855,7 +863,8 @@ def _run(root: Path, man, env_doc: dict, fx: dict, locale: str = "C", stop: bool
         argv += ["--events", str(ws / "events.ndjson")]
     if SANDBOX["on"]:
         from . import sandbox as S
-        text, params = S.render(g.policy(man, root, ws, data, bootstrap=bootstrap, cleanup=cleanup))
+        text, params = S.render(g.policy(man, root, ws, data, bootstrap=bootstrap, cleanup=cleanup,
+                                         broker_socket=str(ref.sock) if ref else None))
         argv = S.launch_argv(S.write_profile(text, data.parent / f"{data.name}.sb"), params, argv)
     seen = len(g.proxy.refused) if g.proxy else 0
     out, exited = {}, threading.Event()
@@ -883,6 +892,8 @@ def _run(root: Path, man, env_doc: dict, fx: dict, locale: str = "C", stop: bool
         nudge.close()
         for c in conns:
             c.close()                                    # the attempt ended: its connector closes, the service is told
+        if ref:
+            ref.close()                                  # the session ends with the attempt
     o.refused = list(g.proxy.refused[seen:]) if g.proxy else []
     if o.stop != "timeout":
         o.code = p.returncode
@@ -1251,6 +1262,19 @@ def check_runner(root: Path, man, fx: dict, runs: list, r: Report):
         g.close()
 
 
+def _host_session_stage(man, stage_name) -> bool:
+    """The stage reserves a host session (spec/sandbox.md, "Host sessions")."""
+    st = man.stage(stage_name) if stage_name else man.stage(man.default_stage() or "")
+    return bool(st and mf.HOST_SESSION_POOL in st.requires.pools)
+
+
+def _host_session_skip(man, stage_name) -> str | None:
+    """Why a run of this stage cannot run here: the kit plays a host session on macOS only, where nodes run them."""
+    if _host_session_stage(man, stage_name) and sys.platform != "darwin":
+        return "its stage reserves a host session; nodes run them on macOS, and so does the kit"
+    return None
+
+
 def _needs_broker(man, stage_name) -> bool:
     st = next((s for s in man.stages if s.name == stage_name), None)
     return bool(st and ("containers" in st.requires.pools or "containers" in st.requires.needs_pools))
@@ -1318,6 +1342,9 @@ def _check_goldens(root: Path, man, fx: dict, runs: list, r: Report):
             if _needs_broker(man, st.get("stage")):
                 r.add("runner", label, None, "its stage reserves the agent's `containers` pool; the kit has no container "
                       "broker, so it runs only on an agent")
+                continue
+            if _host_session_skip(man, st.get("stage")):
+                r.add("runner", label, None, _host_session_skip(man, st.get("stage")))
                 continue
             short = gpu_shortfall(man, st.get("stage"))
             if short:
@@ -1424,6 +1451,9 @@ def _check_runner_specs(root: Path, man, fx: dict, r: Report):
             continue
         if stage is not None and _needs_broker(man, stage.name):
             r.add("runner", label, None, "its stage reserves the agent's `containers` pool; the kit has no container broker")
+            continue
+        if _host_session_skip(man, stage.name if stage else None):
+            r.add("runner", label, None, _host_session_skip(man, stage.name if stage else None))
             continue
         short = gpu_shortfall(man, stage.name if stage else None)
         if short:
@@ -2371,11 +2401,69 @@ def _conform(root: Path, fixtures: dict | None, runner: bool, sandbox: bool | No
         check_images(root, man, fx, r)
     runs = check_protocol(root, man, fx, r)
     check_ui_suite(root, man, r)
+    if runner and man.sandbox.host_session is not None:
+        check_host_session(root, man, fx, r)
     if runner:
         check_runner(root, man, fx, runs, r)
         if workloads:
             check_workloads(root, man, fx, r)
     return r
+
+
+def check_host_session(root: Path, man, fx: dict, r: Report):
+    """The host_session suite (spec/conformance.md): the kit's host-session broker (`hostsession_ref`, the developer's
+    account standing in for the pool's) answers `status` and the reference commands as a node does, and every fixture
+    `host_session_specs` entry gets its expected exit and output. macOS only: elsewhere the suite is skipped, as nodes
+    of other platforms run no host sessions."""
+    if sys.platform != "darwin":
+        r.add("host_session", "host sessions", None, f"skipped: nodes run host sessions on macOS; this host is {sys.platform}")
+        return
+    from . import broker
+    from .hostsession_ref import SESSION_ENV, RefBroker
+    ws, data = _scratch("conform-hs-work-"), _scratch("conform-hs-data-")
+    ref = RefBroker(ws, data, pool=man.sandbox.host_session.pool).start()
+    old = os.environ.get(broker.ENV)
+    os.environ[broker.ENV] = ref.endpoint
+    try:
+        st = broker.status().get("host_session") or {}
+        r.add("host_session", "status names the pool", st.get("available") is True and st.get("pool") == man.sandbox.host_session.pool,
+              json.dumps(st))
+        res = broker.host_session_run(["/usr/bin/env"], env={"CONFORM_ONLY": "1"})
+        names = {line.split("=", 1)[0] for line in res.stdout_tail.splitlines() if "=" in line}
+        extra = names - {"CONFORM_ONLY", *SESSION_ENV}
+        r.add("host_session", "the session's environment is exactly what the runner passes", not extra and "CONFORM_ONLY" in names,
+              f"unexpected {sorted(extra)}" if extra else "")
+        for spec in fx.get("host_session_specs") or []:
+            label = f"host_session spec {spec.get('name', spec.get('argv'))}"
+            for rel in spec.get("files") or {}:
+                (ws / rel).parent.mkdir(parents=True, exist_ok=True)
+                (ws / rel).write_text(spec["files"][rel], encoding="utf-8")
+            try:
+                res = broker.host_session_run(spec["argv"], cwd=spec.get("cwd", "."), env=spec.get("env") or {},
+                                              timeout_s=float(spec.get("timeout_s", 120)), stdin=spec.get("stdin"),
+                                              share=spec.get("share"))
+            except broker.BrokerError as e:
+                ok = spec.get("expect", {}).get("error") == e.code
+                r.add("host_session", label, ok, "" if ok else f"refused: {e.code}: {e.detail}")
+                continue
+            exp = spec.get("expect") or {}
+            want_exit = exp.get("exit", 0)
+            problems = []
+            if res.timed_out:
+                problems.append(f"ran out of time ({spec.get('timeout_s', 120)} s)")
+            elif res.exit_code != want_exit:
+                problems.append(f"exit {res.exit_code}, wanted {want_exit}: {res.stderr_tail[-200:]}")
+            if exp.get("contains") and exp["contains"] not in res.stdout_tail + res.stderr_tail:
+                problems.append(f"the output lacks {exp['contains']!r}")
+            r.add("host_session", label, not problems, "; ".join(problems))
+    except broker.BrokerError as e:
+        r.add("host_session", "the reference broker answers", False, f"{e.code}: {e.detail}")
+    finally:
+        if old is None:
+            os.environ.pop(broker.ENV, None)
+        else:
+            os.environ[broker.ENV] = old
+        ref.close()
 
 
 def check_ui_suite(root: Path, man, r: Report):

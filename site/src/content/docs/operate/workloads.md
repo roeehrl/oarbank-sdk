@@ -3,7 +3,7 @@ title: Workloads
 description: "Run a module's long-running workload on Oarbank nodes: assign it, give each node its own secrets, read its state and see how host protection throttles it."
 type: how-to
 platforms: [macos, linux, windows]
-core: '2.11.1'
+core: '2.12.0'
 sidebar:
   order: 12
 ---
@@ -11,7 +11,7 @@ sidebar:
 Most module work is jobs: short units the coordinator hands out, retries and compares. A **workload** is different: one
 process that runs for days and is the work itself, for example a node of a peer-to-peer network or a server that answers
 the public. It never produces a result and is never moved to another node on its own. You decide where it runs. This
-page covers Oarbank 2.11.1. Module authors: [Run a long-running workload](/oarbank/build/workloads).
+page covers Oarbank 2.12.0. Module authors: [Run a long-running workload](/oarbank/build/workloads).
 
 ## What a workload is
 

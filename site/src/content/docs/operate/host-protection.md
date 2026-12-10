@@ -3,7 +3,7 @@ title: Host protection
 description: "Host protection keeps Oarbank fleet work from harming the people using a node: set its mode and protected-process rules, canary them and read what it did."
 type: how-to
 platforms: [macos, linux, windows]
-core: '2.11.1'
+core: '2.12.0'
 sidebar:
   order: 9
 ---
@@ -11,7 +11,7 @@ sidebar:
 Nodes are computers people use. Every few seconds, host protection decides how much fleet work a node may run without
 harming its owner's own work: it holds new jobs back, lowers or pauses fleet jobs, or evicts them, and it only ever
 touches processes the agent started itself, or processes you delegated to it. You set it; a module can never declare or
-loosen it. This page covers Oarbank 2.11.1.
+loosen it. This page covers Oarbank 2.12.0.
 
 ## Protection is three settings
 
@@ -124,6 +124,20 @@ listing and the read; on a busy machine those used to switch such rules on and o
   stopped and held ([Workloads](/oarbank/operate/workloads#host-protection-and-workloads)).
 - **Delegated processes**: with the node setting `delegated_processes` on, a `delegate` rule lets protection pause and
   lower a program of yours ([Delegated processes](/oarbank/operate/delegated-processes)).
+
+## Run-to-completion jobs: stopped, never slowed
+
+New in 2.12. A module may mark a stage `run_to_completion` when a slowed run gives a wrong result, not just a late
+one (tests with real deadlines, benchmarks). Your protection still wins; only the way such a job yields changes:
+
+- It starts only on a node at **full speed**: nothing in protection acting on fleet work there, no memory pressure, no
+  A/B measurement, nominal thermal state, and its site holding no upload phase. The node page says whether a node is at
+  full speed, and why not. While it is not, the job waits (`WAITING_FOR_FULL_SPEED` in **Why is this job pending?**).
+- A stage may also be `exclusive` within a class: then only one job of that class runs on a node at a time
+  (`EXCLUSIVE_CLASS_BUSY`).
+- While it runs, protection never lowers, throttles or pauses it. When a rule would, the agent stops the job and
+  requeues it at once (`PREEMPT_RTC`); that is never counted against the job or the node.
+- Module authors: [Run a stage at full speed or not at all](/oarbank/build/run-to-completion).
 
 ## The node's own rules
 

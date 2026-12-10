@@ -4,15 +4,71 @@ What changed in each oarbank-sdk release, for module authors. The core's changel
 [roeehrl/oarbank](https://github.com/roeehrl/oarbank/blob/main/CHANGELOG.md). Contract rules:
 [spec/versioning.md](spec/versioning.md).
 
-## Unreleased
+## 1.9.0 (2026-12-11)
+
+For Oarbank core 2.12.0. Everything is additive within manifest 1 and module protocol 1; the new keys need
+`requires.core >= 2.12`. One core change affects modules that did not change: from core 2.12 a container gets network
+only with the new open network grant (below).
+
+### Upgrading from 1.8
+
+- **Modules whose containers use the network need the open network grant.** If your runner calls
+  `broker.run(..., network=True)`, add `open = ["containers"]` under `[sandbox.net]`, raise `requires.core` to
+  `">=2.12,<3"` and ship a new version; the owner installs it and approves its grants again (open network is shown as
+  full trust). Until then, on 2.12 nodes, those runs raise `BrokerError` with code `network_not_granted`. `oarbank-sdk
+  check` warns about a module that runs containers with a network mode other than `none` and no grant. If a
+  container needs only a few files, fetch them in the runner through your allowlist and mount them instead: that
+  needs no full-trust grant ([docs/networked-containers.md](docs/networked-containers.md)).
+- **Everything else keeps working unchanged.** A 1.8 manifest is a valid 1.9 manifest, and a module that uses none of
+  the new keys can keep its `requires.core` lower bound.
+- **The new keys need `requires.core >= 2.12`:** `sandbox.net.open`, `stages[].run_to_completion`,
+  `stages[].exclusive` and `sandbox.host_session`. The SDK refuses a manifest that uses one with a lower bound, since
+  older cores would ignore it.
+- `examples/taskbench`, whose task containers call a model provider, now declares `open = ["containers"]` and needs
+  core 2.12.
 
 ### Changed
 
+- **A container's network is its own grant** ([spec/sandbox.md](spec/sandbox.md#open-network)). From core 2.12,
+  `container.run` with `network = true` needs `[sandbox.net] open = ["containers"]`, a separately approved full-trust
+  grant, whatever `net.mode` is (`egress-any` included); without it the broker answers `network_not_granted`. The owner
+  can turn it off per node or fleet; the broker then answers `network_disabled`, also for a run it stopped.
+  `oarbank-sdk check` says when a module's containers would have no network, and notes the grant when a module has it.
 - **On Linux, the GPU grant also lets the sandbox read the GPU's sysfs**
   ([spec/sandbox/backends/linux.md](spec/sandbox/backends/linux.md)). With `devices.gpu = compute`, a runner or doctor
   can read `/sys/class/drm` and its GPU devices' sysfs directories, which Vulkan and OpenCL read to identify the GPU.
   Without them a sandboxed doctor found no Vulkan device and no OpenCL platform where the host found both. The rest of
-  sysfs stays closed. Applies from the next core release.
+  sysfs stays closed. Applies from core 2.12.
+- **Size a duty spec by its work** ([spec/conformance.md](spec/conformance.md)). A duty spec whose task ends before
+  the kit has measured is a skip, not a pass, so a runner that ignores its duty, and so runs faster, could go
+  unnoticed on a fast machine. The spec now says to size the task with room for that; llmserve's duty spec runs eight
+  prompts instead of one (the kit stops it after measuring, so the run takes no longer).
+
+### New
+
+- **Host sessions** ([spec/sandbox.md](spec/sandbox.md#host-sessions), manifest rule 27,
+  [docs/host-sessions.md](docs/host-sessions.md)). A module can run tools no sandbox can hold (Xcode's `xcodebuild`
+  and `simctl`, the Simulator, Virtualization-framework VM tools) as a pooled local account the owner provisions on a
+  macOS node: `[sandbox].host_session = { pool, network }` and a stage that reserves the core pool
+  (`requires.pools = { host_session = 1 }`). The runner stays sandboxed and runs commands through its broker:
+  `oarbank_sdk.broker.host_session_run(argv, cwd, env, timeout_s, stdin, share, on_output)`; `status` reports
+  `host_session`. The highest-trust grant: approved by digest and assigned to nodes by the owner; `network = "open"`
+  is a separately approved open-network grant. Needs `requires.core >= 2.12`.
+- **The conformance kit's host_session suite** ([spec/conformance.md](spec/conformance.md)): on macOS the kit plays a
+  host session (`oarbank_sdk.hostsession_ref`, as the developer's account) for the reference checks, the fixtures'
+  `host_session_specs`, and every golden and runner spec of a host-session stage; elsewhere it skips them.
+- **Run-to-completion stages** ([spec/manifest.md](spec/manifest.md#run-to-completion-stages),
+  [docs/run-to-completion.md](docs/run-to-completion.md)): `stages[].run_to_completion = true` and an optional
+  `exclusive = "<class>"`. Such a job runs only on a node at full speed, never beside another job of its class, and is
+  stopped and requeued (`preempt_rtc`, not charged) instead of being slowed when host protection must act.
+  `oarbank-sdk check` warns about a run-to-completion stage that keeps checkpoints, runs longer than 30 minutes, or
+  whose runner is not `cancellable`.
+- **Guides** for the new features: [Give your containers network](docs/networked-containers.md),
+  [Run a stage at full speed or not at all](docs/run-to-completion.md),
+  [Run Xcode and VM tools in a host session](docs/host-sessions.md) and, for owners,
+  [Give a module host sessions on a Mac](docs/host-session-pools.md).
+- **Agent skill 1.4.0** (`skills/oarbank`): routes host sessions, networked containers and run-to-completion to their
+  pages, and asks before pool, assignment and open network changes.
 
 ## 1.8.0 (2026-10-15)
 

@@ -84,12 +84,14 @@ key = "keys/tasks.pub"
 | `net.mode = "none"` (default) | No network at all. |
 | `net.mode = "egress-allowlist"` | Only the `allow` hosts, `host[:port]` with port 443 by default and `*.` for subdomains, never IP addresses. Traffic goes through **the agent's local proxy**, which enforces the list and refuses a name that resolves to a non-public address (loopback, link-local, private, multicast); `oarbank_sdk.egress_proxy` is the reference. The agent sets `HTTPS_PROXY`/`HTTP_PROXY`/`ALL_PROXY`; the backend blocks every other route. |
 | `net.mode = "egress-any"` | Outbound connections to any public address, plus DNS. A separately approved **full-trust** grant. |
+| `net.open` | Scopes that get **open network**, independent of `mode`: `containers` (core 2.12) lets `container.run` ask for `network = true` and run on the runtime's bridge network, which reaches any address, including the node's local network and, through the container VM, the host's loopback services. A separately approved **full-trust** grant; `egress-any` does not imply it. The owner can refuse it per node or fleet (the `network.disable_open` kill switch, the `open_network` setting, which managed policy may force off) ([Open network](#open-network)). |
 | `net.inbound` | Connections from the internet on nodes the owner assigns: the **agent** listens, and hands each connection it accepts to the endpoint service that lists the listener. A top-risk grant, independent of `net.mode` ([Inbound listeners](#inbound-listeners)). |
 | `tools` | Read and execute one installation of each host tool, detected and version-checked on the node, never a path the module names: see [Host tools](#host-tools). The process finds each in `OARBANK_TOOLS_FILE`. `trust = "code-exec"` flags tools that run arbitrary code (a JVM, an interpreter, a shell) in the approval UI. On Windows, any readable binary is executable. |
 | `devices.gpu = "compute"` | GPU compute through the platform's APIs, with no display server. Flagged at approval: it widens the kernel surface. |
 | `containers` | The job's broker endpoint, for these digest-pinned images only. A stage that runs containers reserves the agent-provided `containers` pool. |
 | `container_sets` | The job's broker endpoint, for digest-pinned images under a registry and repository prefix that carry a cosign signature by a pinned key (or that a signed index lists), when the job lists them ([Image sets](#image-sets)). |
 | `exec_writable = true` | Runners may execute files they wrote into the data or work directory, such as downloaded tools. Windows cannot enforce `false` without application control, so nodes report it as `unavailable` there. |
+| `host_session` | `{pool, network}`: the job's broker runs commands as a pooled local account of the node, **outside the sandbox** ([Host sessions](#host-sessions)). The **highest-trust** grant: approved by digest, assigned to nodes by the owner. A stage that uses it reserves the core pool `host_session`. Core 2.12, macOS. |
 | `folders` | Runners only. Each id is a folder the operator maps to a path **per node** in the folder registry ([Folders](#folders)); the runner finds the granted ones in `OARBANK_FOLDERS_FILE`. `access = "read"`: read files and listings, never write or execute. `access = "write"`: an outbox: create files and directories and write them, never read, list, rename or delete anything there. |
 
 **Network rules, whatever the mode:**
@@ -290,10 +292,10 @@ the only IPC its confinement allows. Requests are one JSON object per line, one 
 
 | Request | Fields | Answer |
 |---|---|---|
-| `container.run` | `image` (an approved reference), `platform`, `args[]`, `entrypoint?`, `mounts[] {src, dst, ro}`, `env{}`, `workdir?`, `network` (only with an egress grant), `timeout_s`, `cpus?`, `mem_gb?`, `gpus?` (`"none"` or `"all"`; core 2.5) | `{ok, exit_code, stdout_tail, stderr_tail, stdout_path, stderr_path, duration_s}`; the full output is written into the work directory |
+| `container.run` | `image` (an approved reference), `platform`, `args[]`, `entrypoint?`, `mounts[] {src, dst, ro}`, `env{}`, `workdir?`, `network` (only with the `net.open` grant for `containers`), `timeout_s`, `cpus?`, `mem_gb?`, `gpus?` (`"none"` or `"all"`; core 2.5) | `{ok, exit_code, stdout_tail, stderr_tail, stdout_path, stderr_path, duration_s}`; the full output is written into the work directory |
 | `container.pull` | `image`, `platform` | `{ok}` once the image is present |
 | `status` | | `{ok, running, images[], gpus}`; `gpus` is `"all"` when this job may give its containers the GPU (it reserved the `gpu` pool and the node passes GPUs through), else `"none"` |
-| any refusal | | `{ok: false, error, detail}`: `image_not_approved`, `bad_mount`, `network_not_granted`, `gpu_not_granted`, `gpu_unavailable`, `registry_unavailable` (retryable), `runtime_unavailable`, `platform_unavailable` |
+| any refusal | | `{ok: false, error, detail}`: `image_not_approved`, `bad_mount`, `network_not_granted` (no `net.open` grant for `containers`), `network_disabled` (the owner turned open networking off on this node; also the answer of a run stopped by it), `gpu_not_granted`, `gpu_unavailable`, `registry_unavailable` (retryable), `runtime_unavailable`, `platform_unavailable` |
 
 **Mounts**
 - Mount sources are PortablePaths inside the work directory, or `data:<path>` inside the data directory.
@@ -312,6 +314,85 @@ Rosetta, Windows runs its own architecture only (WSLc has no emulation).
 - Files a container writes belong to the job's identity: rootless mode, or a user namespace, on Linux.
 - Exec bits and case sensitivity follow the host filesystem.
 - Containers die with their job.
+
+## Host sessions
+
+Some tools cannot run in any sandbox: on macOS, Xcode's `xcodebuild`, `xcrun simctl` and the Simulator, and VM tools
+built on the Virtualization framework need a user's launchd domain, its Mach and XPC services and a writable home of
+their own. A module whose version requests a host session, and whose node the owner assigned it to, runs them in one:
+
+```toml
+[sandbox]
+net = { mode = "egress-allowlist", allow = ["github.com"] }
+host_session = { pool = "macos-ci", network = "allowlist" }
+
+[[stages]]
+name = "macos"
+requires.pools = { host_session = 1 }
+```
+
+- **What it is.** A host session is a dedicated, hidden, non-admin local account from a pool the owner provisions on
+  the node (`oarbank-node host-session-pool create macos-ci --slots 2`), one account per slot. A job of a stage that
+  reserves `host_session` holds one slot for its whole attempt; while it waits for a free slot, explain says
+  `HOST_SESSION_BUSY`.
+- **Who runs what.** The runner stays in its sandbox and asks its broker (`OARBANK_BROKER`). The agent's root helper
+  starts each command as the slot's account, in that account's launchd user domain (headless: no GUI login), with a
+  fresh home.
+- **What the session reaches.** The job's work directory, read and write (except the work directory's `.grants/`,
+  where the module's secrets are), the `data:<path>` directories the runner `share`s (caches kept across jobs), and
+  what any local account may read. Never the runner's environment, its secrets file, other accounts' homes or the
+  agent's state.
+- **Network,** enforced per account by the node's packet filter: `none` (default); `allowlist`, the module's
+  `sandbox.net.allow` hosts through the agent's proxy (needs `net.mode = "egress-allowlist"`); `open`, any address
+  but loopback and link-local: the open network grant ([Open network](#open-network)), approved, shown and switched
+  off with the containers' (the owner's kill switch and the `open_network` setting stop a running open session: its
+  command answers `network_disabled`). A node that cannot enforce the mode runs no such job
+  (`HOST_SESSION_NETWORK_UNENFORCED`). ICMP and a virtual machine's own NAT traffic are not filtered.
+- **Ends.** When the attempt ends (exit, timeout, stop, release, agent restart or crash), every process of the account
+  is killed, its home and temporary directories are wiped, the shares are revoked and the slot returns to the pool.
+  What one command leaves running (a booted simulator) lives until then, so commands of one attempt build on each
+  other.
+- **Protection.** The session's processes are the job's: paused, resumed and lowered with it, their memory counted. A
+  run-to-completion stage's session is never paused or lowered: protection releases the job instead, and the session
+  ends with it.
+- **GUI.** Simulator windows, UI tests and screen capture need a logged-in (Aqua) session: only a pool whose single
+  account the owner set to log in automatically has one.
+
+| Request | Fields | Answer |
+|---|---|---|
+| `host_session.run` | `argv[]`, `cwd` (a PortablePath in the work directory, default `.`), `env{}`, `timeout_s` (default 3600), `stdin?` (a string), `share?` (`data:<path>` entries), `stream?` | `{ok, exit_code, signal, timed_out, pid, account, duration_s, stdout_path, stderr_path, stdout_tail, stderr_tail, shared{}}`; with `stream: true`, `{"event": "started", "pid", "account"}` and `{"event": "output", "stream", "text"}` lines come first |
+| `status` | | adds `host_session: {available, pool, accounts, free, network, account?, reason?}` |
+| any refusal | | `host_session_not_granted`, `host_session_unsupported` (not macOS, or not a system install), `host_session_unavailable`, `network_disabled` (an open session the owner switched off), `bad_request`, `bad_cwd`, `bad_share`, `cancelled` |
+
+A command that runs out of time is `ok` with `timed_out: true` and `exit_code: null`: the session's processes were
+killed, and the slot stays the job's. Runs of one job are serialized. The environment is what `env` names plus the
+session's `HOME`, `USER`, `LOGNAME`, `TMPDIR`, `PATH` and `LANG`. Use `oarbank_sdk.broker.host_session_run`.
+
+## Open network
+
+A container's network is not the module's `net.mode`: `mode` governs the module's own processes (the egress allowlist
+is enforced by the agent's proxy, which containers do not pass). A container gets network only with the separately
+approved grant `net.open = ["containers"]` (core 2.12):
+
+```toml
+[sandbox.net]
+mode  = "egress-allowlist"      # the runner, services and probes: these hosts only
+allow = ["api.example.com"]
+open  = ["containers"]          # full trust: containers may reach any address
+```
+
+- Without it, `container.run` with `network = true` is refused with `network_not_granted`, whatever `mode` is,
+  `egress-any` included: a bridge network reaches more than any mode (the node's local network, and on macOS the
+  Mac's loopback services through the container VM).
+- With it, `network = true` runs the container on the runtime's bridge network. The approval screen shows the grant as
+  full trust, by module version digest, like every other grant.
+- The owner can turn open networking off for a node or the whole fleet (`network.disable_open`, reversed by
+  `network.resume_open`) and per machine with the `open_network` setting, which managed policy may force off. Then
+  `network = true` is refused with `network_disabled`, and a container already running with open networking is stopped
+  (its run answers `network_disabled`).
+- Bootstrap jobs and cleanup runs never get containers, so never the grant.
+- A container network that enforces the module's own allowlist through the agent's proxy is planned; until then, fetch
+  what a container needs in the runner (through the allowlist) and mount it.
 
 ## Image sets
 

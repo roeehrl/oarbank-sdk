@@ -3,7 +3,7 @@ title: Run language-model batches with llmserve
 description: "Run language-model batches with llmserve: install it, give a node a backend and a model, queue prompts, and share the GPU only up to a certified duty."
 type: how-to
 platforms: [macos, linux, windows]
-core: '2.11.1'
+core: '2.12.0'
 sidebar:
   order: 14
 ---
@@ -12,7 +12,7 @@ sidebar:
 llama.cpp (Metal, CUDA, Vulkan or the CPU) elsewhere. It is the reference module for GPU work that runs beside a
 program you protect: it holds the GPU duty the node's agent gives it, so under `gpu_jobs = "certified"` it uses only the
 share of the GPU a co-tenancy measurement showed harmless. It ships with the module SDK, bundles no model and needs no
-network. This page covers Oarbank 2.11.1 and module SDK 1.8.0.
+network. This page covers Oarbank 2.12.0 and module SDK 1.9.0.
 
 ## 1. Build and install the bundle
 
@@ -20,7 +20,7 @@ llmserve is an example in the SDK repository, not a download. Build its bundle w
 coordinator, and install it like any module ([Running modules](/oarbank/operate/modules)):
 
 ```sh
-git clone --branch v1.8.0 https://github.com/roeehrl/oarbank-sdk && cd oarbank-sdk
+git clone --branch v1.9.0 https://github.com/roeehrl/oarbank-sdk && cd oarbank-sdk
 uv run oarbank-sdk conform examples/llmserve      # must end with "0 failed"
 uv run oarbank-sdk bundle build examples/llmserve # examples/llmserve/dist/llmserve-0.1.0.mfb
 ```
