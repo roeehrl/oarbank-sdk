@@ -9,6 +9,10 @@
  ],
  "duty_specs": [
   {"name": "stand-in-at-0.3", "stage": "batch", "duty": 0.3, "window_s": 4,
-   "payload": {"prompts": ["the fleet runs work beside the programs its owner protects"], "max_tokens": 4000, "backend": "stub", "work": 192}}
+   "payload": {"prompts": ["the fleet runs work beside the programs its owner protects", "a duty is the share of each second",
+               "the agent measures it and the runner holds it", "when the owner needs the machine fleet work waits",
+               "the fleet runs work beside the programs its owner protects", "a duty is the share of each second",
+               "the agent measures it and the runner holds it", "when the owner needs the machine fleet work waits"],
+   "max_tokens": 4000, "backend": "stub", "work": 192}}
  ]
 }

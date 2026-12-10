@@ -89,7 +89,9 @@ says so.
 The runner suite gives the runner what an agent would:
 - **`duty_specs`** (`{name, stage?, payload, datasets?, mounts?, duty (0 to 1, default 0.3), window_s (default 4)}`)
   are tasks long enough to measure the duty on (the kit stops a `cancellable` runner after the window, else waits for
-  it to finish).
+  it to finish). Size a task by its work, not by how long it takes on your machine: it should still run well past one
+  second plus `window_s` at full speed, as a runner that ignores its duty would, on the fastest host the kit runs on. A
+  task that ends before the kit has measured is a skip, not a pass.
 - **`tools`** maps each `[sandbox].tools` id to an installation on this machine: a path, or `{path, version, arch}`.
   The kit resolves the path (as the agent does), grants it in the sandbox and lists it in `OARBANK_TOOLS_FILE`; a
   `version` the request's constraint does not accept fails the check `host tool versions`.
