@@ -71,6 +71,25 @@ export const PAGES = [
     order: 7,
   },
   {
+    src: 'docs/host-sessions.md',
+    dest: 'build/host-sessions.md',
+    type: 'how-to',
+    description:
+      'Run Xcode, simctl and Virtualization-framework VM tools from an Oarbank module: ask for a host session and run commands as a pooled account on macOS.',
+    platforms: ['macos'],
+    order: 12,
+  },
+  {
+    src: 'docs/host-session-pools.md',
+    dest: 'operate/host-session-pools.md',
+    type: 'how-to',
+    title: 'Give a module host sessions',
+    description:
+      'Give an Oarbank module host sessions on a Mac: make a pool of dedicated accounts, approve and assign the module, and take it back; what a session can do.',
+    platforms: ['macos'],
+    order: 14,
+  },
+  {
     src: 'docs/make-a-node-reachable.md',
     dest: 'operate/make-a-node-reachable.md',
     type: 'how-to',
