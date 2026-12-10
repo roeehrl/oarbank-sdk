@@ -177,6 +177,23 @@ it is done (the record is under `HKLM\SOFTWARE\Codonic\Oarbank\ContainerSupport`
 
 A Windows node runs container images of its own architecture.
 
+## Open network for containers
+
+From 2.12 a container has **no network** unless its module version asks for open container networking and you
+approve it. A module's network mode (`none`, an egress allowlist, `egress-any`) covers the module's own processes only;
+the agent's allowlist proxy is not on a container's route, so an allowlist says nothing about its containers.
+
+- A module that needs networked containers declares `open = ["containers"]` under `[sandbox.net]`. Its approval then
+  has a line **OPEN NETWORK (any address, not filtered by the agent) for: containers**, and the Modules page marks the
+  version **full trust**: such a container reaches any address, your local network included, and on a Mac the Mac's
+  own local services through the container VM. Approve it only for a module you trust that much.
+- `egress-any` does not include it.
+- To turn it off at once for one node or the whole fleet: **Disable open network** on the node page's Network card, or
+  `oarbank open-network disable --node <node>` / `--all` (and `resume` to undo). Containers running with open network
+  stop, and new requests are refused with `network_disabled`.
+- To forbid it on one machine whatever the coordinator says, set `open_network` to off in its managed policy
+  ([Settings](/oarbank/operate/settings#the-keys)).
+
 ## Container GPU APIs only beside a runtime
 
 From 2.9 a node lists GPU APIs in containers only when it has a container runtime: `oarbank node show` prints the

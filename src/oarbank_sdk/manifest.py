@@ -43,6 +43,12 @@ INBOUND_KEYS_CORE = (2, 10)       # inbound listeners: sandbox.net.inbound and s
 WORKLOAD_KEYS_CORE = (2, 10)      # workloads (supervised long-running daemons, seat leases) and workload reports
 CLEANUP_KEYS_CORE = (2, 11)       # cleanup stages: run on a node before the core deletes what the module left there
 HOST_SESSION_KEYS_CORE = (2, 12)  # host sessions: sandbox.host_session and a stage reserving the host_session pool
+OPEN_NET_KEYS_CORE = (2, 12)      # sandbox.net.open: open network for the listed scopes, a full-trust grant of its own
+RTC_KEYS_CORE = (2, 12)           # run-to-completion stages: stages[].run_to_completion and stages[].exclusive
+# The scopes `sandbox.net.open` may list (closed: a grant a core does not understand must never be approved by accident).
+# `containers`: the container broker's `network = true` (docs: spec/sandbox.md, "Open network").
+OPEN_NET_SCOPES = ("containers",)
+OpenScope = Literal["containers"]
 KNOWN_FEATURES = ("placement",)          # requires.features this SDK understands (must-understand)
 ENV_NAME = r"^[A-Z][A-Z0-9_]*$"
 # Variables the agent or the host sets itself (spec/runner-protocol.md, spec/platforms.md "Environment per OS"); a
@@ -351,6 +357,12 @@ class SandboxNet(Contract):
         "[beta] Listeners the agent opens on nodes the owner assigns, each served by one endpoint service that lists it "
         "(`services[].listeners`); module code never listens. A grant approved by digest, independent of `mode` "
         "(answering an accepted connection is not egress). Needs requires.core >= 2.10."))
+    open: list[OpenScope] = Field(default_factory=list, description=(
+        "[beta] Scopes that get OPEN network, a separately approved full-trust grant independent of `mode`: "
+        "`containers` lets `container.run` ask for `network = true` (the runtime's bridge network: any address, "
+        "including the node's local network and, through the container VM, the host's loopback services). Without it "
+        "a container has no network, whatever `mode` is; `egress-any` does not imply it. The owner can turn it off per "
+        "node or fleet (kill switch, `open_network` setting). Needs requires.core >= 2.12."))
 
     @field_validator("inbound")
     @classmethod
@@ -363,6 +375,17 @@ class SandboxNet(Contract):
 
     def listener(self, name: str) -> InboundListener | None:
         return next((x for x in self.inbound if x.name == name), None)
+
+    @field_validator("open")
+    @classmethod
+    def _open_scopes(cls, v):
+        if len(set(v)) != len(v):
+            raise ValueError("sandbox.net.open lists a scope more than once")
+        return sorted(v)
+
+    def opens(self, scope: str) -> bool:
+        """Whether `scope` (`containers`) has the open network grant."""
+        return scope in self.open
 
     @model_validator(mode="after")
     def _allow(self):
@@ -482,7 +505,7 @@ class SandboxSection(Contract):
 
     def requests(self) -> bool:
         return bool(self.net.mode != "none" or self.tools or self.devices.gpu != "none" or self.containers
-                    or self.container_sets or self.exec_writable or self.folders or self.net.inbound
+                    or self.container_sets or self.exec_writable or self.folders or self.net.inbound or self.net.open
                     or self.host_session is not None)
 
     def runs_containers(self) -> bool:
@@ -493,13 +516,13 @@ class SandboxSection(Contract):
         egress allowlist; a module with a bootstrap stage never asks for egress-any) and nothing else: no host tools, GPU,
         containers, execution of written files or listeners. The host also withholds the module data directory and
         settings."""
-        return SandboxSection(contract=self.contract, net=self.net.model_copy(update={"inbound": []}))
+        return SandboxSection(contract=self.contract, net=self.net.model_copy(update={"inbound": [], "open": []}))
 
     def for_cleanup(self) -> "SandboxSection":
         """The grants a cleanup run gets (spec/sandbox.md, "Cleanup runs"): the network as approved and the execution of
         written files as approved, and nothing else: no host tools, GPU, containers, folders or listeners. The host
         keeps the module data directory and settings."""
-        return SandboxSection(contract=self.contract, net=self.net.model_copy(update={"inbound": []}),
+        return SandboxSection(contract=self.contract, net=self.net.model_copy(update={"inbound": [], "open": []}),
                               exec_writable=self.exec_writable)
 
 
@@ -721,6 +744,15 @@ class Stage(Contract):
     checkpoint: StageCheckpoint | None = Field(None, description=(
         "[beta] The stage keeps portable checkpoints: the latest one a job's runner wrote is uploaded, and the job's next "
         "attempt, on any node, resumes from it. Needs the runner capability `checkpoint` and requires.core >= 2.5."))
+    run_to_completion: bool = Field(False, description=(
+        "[beta] Full speed or not at all: a job is admitted only on a node where host protection limits nothing (no "
+        "active rule acting on fleet work, no pause, lowering, cap or uplink hold, no memory pressure), and while it runs "
+        "protection never lowers, throttles, duty-cycles or pauses it: if protection must act, the agent stops it and "
+        "requeues it (`preempt_rtc`, not charged). For results that are wrong, not merely slow, on a shared machine "
+        "(deadline tests, benchmarks). Never on a bootstrap or cleanup stage. Needs requires.core >= 2.12."))
+    exclusive: Name | None = Field(None, description=(
+        "[beta] With run_to_completion: a class name; a job is admitted only where no other job of a stage with the same "
+        "class runs (`timing`: no two timing-sensitive jobs side by side). Needs requires.core >= 2.12."))
     requires: StageRequires = Field(default_factory=StageRequires)
     timeout_s: Annotated[float, Field(gt=0, le=86400)] = Field(1800.0, description="[stable] Hard wall-clock limit per attempt.")
     retry: Retry = Field(default_factory=Retry)
@@ -1115,10 +1147,16 @@ class Manifest(Contract):
         cleanup = [("stages[].cleanup", any(s.cleanup for s in self.stages))]
         host = [("sandbox.host_session", self.sandbox.host_session is not None),
                 ("a stage reserving the host_session pool", any(HOST_SESSION_POOL in s.requires.pools for s in self.stages))]
+        v212 = [
+            ("sandbox.net.open", bool(self.sandbox.net.open)),
+            ("stages[].run_to_completion", any(s.run_to_completion for s in self.stages)),
+            ("stages[].exclusive", any(s.exclusive for s in self.stages)),
+        ]
         return (out + [(k, SDK13_KEYS_CORE) for k, on in sdk13 if on] + [(k, BOOTSTRAP_KEYS_CORE) for k, on in sdk14 if on]
                 + [(k, SDK15_KEYS_CORE) for k, on in sdk15 if on] + [(k, SDK16_KEYS_CORE) for k, on in sdk16 if on]
                 + [(k, INBOUND_KEYS_CORE) for k, on in inbound if on] + [(k, WORKLOAD_KEYS_CORE) for k, on in workloads if on]
-                + [(k, CLEANUP_KEYS_CORE) for k, on in cleanup if on] + [(k, HOST_SESSION_KEYS_CORE) for k, on in host if on])
+                + [(k, CLEANUP_KEYS_CORE) for k, on in cleanup if on] + [(k, RTC_KEYS_CORE) for k, on in v212 if on]
+                + [(k, HOST_SESSION_KEYS_CORE) for k, on in host if on])
 
     # ------------------------------------------------------------------------ stages
 
@@ -1316,6 +1354,7 @@ class Manifest(Contract):
                              "is certified on golden evidence")
         self._bootstrap_rules(chain)
         self._cleanup_rules(chain)
+        self._rtc_rules()
         self._trust_rules()
         self._checkpoint_rules()
         self._gpu_api_rules()
@@ -1516,6 +1555,17 @@ class Manifest(Contract):
         if clean and not self.job_stages():
             raise ValueError("a module needs a stage besides its cleanup stage")
 
+    def _rtc_rules(self):
+        """Run-to-completion stages and open network (spec/manifest.md, rule 26)."""
+        for s in self.stages:
+            if s.exclusive and not s.run_to_completion:
+                raise ValueError(f"stage {s.name!r}: exclusive needs run_to_completion = true")
+            if s.run_to_completion and (s.bootstrap or s.cleanup):
+                raise ValueError(f"stage {s.name!r}: a {'bootstrap' if s.bootstrap else 'cleanup'} stage is never "
+                                 "run_to_completion (it is the core's own short run)")
+        if self.sandbox.net.opens("containers") and not self.sandbox.runs_containers():
+            raise ValueError("sandbox.net.open lists 'containers', but the module declares no containers or container_sets")
+
     def _trust_rules(self):
         """Secrets (spec/manifest.md, rule 16), and container image sets and the container GPU pool (rule 17)."""
         names = [s.name for s in self.secrets]
@@ -1555,7 +1605,7 @@ class Manifest(Contract):
                                  "runner.gpu.use = 'shared' or 'exclusive' (GPU admission applies to its jobs)")
 
     def _host_session_rules(self):
-        """Host sessions (spec/manifest.md, rule 26; spec/sandbox.md, "Host sessions")."""
+        """Host sessions (spec/manifest.md, rule 27; spec/sandbox.md, "Host sessions")."""
         hs = self.sandbox.host_session
         users = [s for s in self.stages if HOST_SESSION_POOL in s.requires.pools]
         for s in self.stages:
@@ -1736,6 +1786,28 @@ def lint(man: Manifest) -> list[str]:
     if man.sandbox.net.mode == "egress-any" and any(s.secrets for s in man.stages):
         out.append("stages receive secrets while sandbox.net.mode is 'egress-any': a leaked key can reach any host; an "
                    "egress-allowlist naming only the service the key is for limits that")
+    # open network (spec/sandbox.md, "Open network"): containers have none without the grant, whatever net.mode says
+    if man.sandbox.runs_containers() and man.sandbox.net.mode != "none" and not man.sandbox.net.opens("containers"):
+        out.append(f"sandbox.net.mode is {man.sandbox.net.mode!r}, which covers the module's own processes only: its "
+                   "containers run with no network (container.run network = true is refused with network_not_granted); "
+                   "add open = [\"containers\"] under [sandbox.net] if they need it (a full-trust grant)")
+    if man.sandbox.net.opens("containers"):
+        out.append("sandbox.net.open lists 'containers': its containers may reach any address, including the node's local "
+                   "network and the host's loopback services through the container VM; the owner approves it as full "
+                   "trust and may turn it off per node (network_disabled)")
+    for s in man.stages:
+        if not s.run_to_completion:
+            continue
+        if s.checkpoint:
+            out.append(f"stages.{s.name} is run_to_completion and keeps checkpoints: a job released for protection "
+                       "(preempt_rtc) resumes from its checkpoint on another node; a result valid only for one "
+                       "continuous run should not checkpoint")
+        if "cancellable" not in man.runner.capabilities:
+            out.append(f"stages.{s.name} is run_to_completion but the runner is not `cancellable`: a job released for "
+                       "protection (preempt_rtc) is killed at once instead of stopping cleanly")
+        if s.timeout_s > 1800:
+            out.append(f"stages.{s.name} is run_to_completion with timeout_s {s.timeout_s:g}: such jobs wait for an idle "
+                       "machine and lose their work whenever protection must act; keep them short")
     gpus = [("runner.gpu", man.runner.gpu)] + [(f"runner.variants.{k}.gpu", v.gpu) for k, v in man.runner.variants.items() if v.gpu]
     gpus += [(f"services.{s.name}.gpu", s.gpu) for s in man.services]
     gpus += [(f"workloads.{w.name}.gpu", w.gpu) for w in man.workloads]

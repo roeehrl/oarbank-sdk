@@ -137,6 +137,15 @@ From 2.10 ([Make a node reachable](/oarbank/operate/make-a-node-reachable)). A l
 | `oarbank listener probe <node> <module>/<listener>` | Check it from outside now (the Network card's **Check now**) |
 | `oarbank listener disable\|resume --node N \| --all` | The kill switch: close every listener and remove every mapping on a node or the fleet, and undo it |
 
+### Open network
+
+From 2.12 ([Containers](/oarbank/operate/containers#open-network-for-containers)).
+
+| Command | What it does |
+|---|---|
+| `oarbank open-network status [--node N]` | Whether open container networking is allowed for the fleet and each node |
+| `oarbank open-network disable\|resume --node N \| --all` | The kill switch: no container gets open network on a node or the fleet (running ones stop), and undo it |
+
 ### Host tools
 
 | Command | What it does |

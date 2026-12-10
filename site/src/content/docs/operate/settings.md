@@ -73,7 +73,7 @@ oarbank settings schema                              # every key: type, unit, sc
 | Containers (2.11) | `containers` (`always`, the default; `on_demand`, recommended; `off`); advanced: `containers_idle_stop_s` (600) ([Containers on nodes](/oarbank/operate/containers#choose-when-a-node-runs-its-container-vm)) |
 | Module data | `module_retention_days` (from 2.11): how long a node keeps what a module left there after the module is turned off on it, 7 by default; `0` deletes it at once ([When a module leaves a node](/oarbank/operate/modules#when-a-module-leaves-a-node)) |
 | Protection | `protection.mode`, `protection.rules`, `protection.node` ([Host protection](/oarbank/operate/host-protection)), `delegated_processes` (off by default: [Delegated processes](/oarbank/operate/delegated-processes)) |
-| Network | `inbound_listeners` (assigned listeners may open; on by default); advanced: `listener_port_range` (the internal ports listeners bind, default `41000-41999`). Fleet only: `listener_probe_endpoint` (an `https://` probe endpoint you run elsewhere), `listener_stun_server` (`host:port`; none by default) ([Make a node reachable](/oarbank/operate/make-a-node-reachable)) |
+| Network | `inbound_listeners` (assigned listeners may open; on by default); `open_network` (containers of modules approved for open network may use it; on by default; 2.12, [Containers](/oarbank/operate/containers#open-network-for-containers)); advanced: `listener_port_range` (the internal ports listeners bind, default `41000-41999`). Fleet only: `listener_probe_endpoint` (an `https://` probe endpoint you run elsewhere), `listener_stun_server` (`host:port`; none by default) ([Make a node reachable](/oarbank/operate/make-a-node-reachable)) |
 | Host tools | `tool.<id>.path` ([Host tools](/oarbank/operate/host-tools)) |
 | Fleet only | `ntfy.url`, `ntfy.click_base` (notifications), `console_listen` (where the console listens: `localhost`, `tailscale`, IP addresses, `all`), `console_https` (`off` or `tailscale`: https on the machine's MagicDNS name, for passkeys), `console_hosts` (extra console host names) ([Open the console from another device](/oarbank/operate/coordinator#open-the-console-from-another-device)), `replica_rate` (0 to 1), `new_node_state` and `new_node_modules` (what a machine you approve starts as: [Adding machines](/oarbank/operate/adding-machines#approve-a-waiting-machine)) |
 | Every module | `enabled`, `services.disabled`, `pipeline`, `replica_rate`, set with `--module <module>` ([Module settings](#module-settings)) |
@@ -258,7 +258,7 @@ battery, while the owner can still tighten caps from the console.
 
 | Key | Type | Stricter |
 |---|---|---|
-| `run_on_battery`, `inbound_listeners`, `workloads`, `delegated_processes` | boolean | off |
+| `run_on_battery`, `inbound_listeners`, `open_network`, `workloads`, `delegated_processes` | boolean | off |
 | `screen_sharing_present`, `mem_in_use_bound`, `hard_limits` | boolean | on |
 | `user_present_slots`, `max_slots`, `jobs`, `vm_cpus` | integer | lower |
 | `cpu_cores`, `mem_gb`, `vm_mem_gb`, `disk_gb`, `staging_mbps` | number | lower |

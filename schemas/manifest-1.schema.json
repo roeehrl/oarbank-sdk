@@ -2168,6 +2168,15 @@
           "pattern": "^[a-z][a-z0-9-]*$",
           "title": "Mode",
           "type": "string"
+        },
+        "open": {
+          "description": "[beta] Scopes that get OPEN network, a separately approved full-trust grant independent of `mode`: `containers` lets `container.run` ask for `network = true` (the runtime's bridge network: any address, including the node's local network and, through the container VM, the host's loopback services). Without it a container has no network, whatever `mode` is; `egress-any` does not imply it. The owner can turn it off per node or fleet (kill switch, `open_network` setting). Needs requires.core >= 2.12.",
+          "items": {
+            "const": "containers",
+            "type": "string"
+          },
+          "title": "Open",
+          "type": "array"
         }
       },
       "title": "SandboxNet",
@@ -2519,6 +2528,21 @@
           "description": "[beta] This stage's determinism (absent: results.determinism). `none`: its results depend on when it ran (an ingestion job pulling a moving feed), so the host never replicates, compares, caches or golden-tests them; when the stage also needs no capability and no pool, its jobs run before the module is certified on a node, wherever its runner starts. Only a standalone stage sets it (a chain compares as results.determinism). Needs requires.core >= 2.3.",
           "title": "Determinism"
         },
+        "exclusive": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "[beta] With run_to_completion: a class name; a job is admitted only where no other job of a stage with the same class runs (`timing`: no two timing-sensitive jobs side by side). Needs requires.core >= 2.12.",
+          "title": "Exclusive"
+        },
         "name": {
           "description": "[stable] Stage name; unique within the manifest.",
           "maxLength": 64,
@@ -2543,6 +2567,12 @@
         },
         "retry": {
           "$ref": "#/$defs/Retry"
+        },
+        "run_to_completion": {
+          "default": false,
+          "description": "[beta] Full speed or not at all: a job is admitted only on a node where host protection limits nothing (no active rule acting on fleet work, no pause, lowering, cap or uplink hold, no memory pressure), and while it runs protection never lowers, throttles, duty-cycles or pauses it: if protection must act, the agent stops it and requeues it (`preempt_rtc`, not charged). For results that are wrong, not merely slow, on a shared machine (deadline tests, benchmarks). Never on a bootstrap or cleanup stage. Needs requires.core >= 2.12.",
+          "title": "Run To Completion",
+          "type": "boolean"
         },
         "secrets": {
           "description": "[beta] Declared [[secrets]] this stage's runner receives in OARBANK_SECRETS_FILE (no other stage, service, probe or doctor does). A job waits until each has a value for its node. Never on a bootstrap stage. Needs requires.core >= 2.5.",

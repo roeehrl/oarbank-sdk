@@ -20,6 +20,20 @@ check each file against its `SHA256SUMS-…` file there ([Get started](/oarbank/
 - **From 2.8:** install 2.11.1 directly. Its packages make the same one-time move of the coordinator as 2.9.0 did, so
   follow [From 2.8 to 2.9](#from-28-to-29) with the 2.11.1 files, then read the 2.10 and 2.11 sections for what is new.
 
+## From 2.11 to 2.12
+
+Read this before you update: one change takes something away on purpose.
+
+- **Containers lose open network unless their module is approved for it.** Up to 2.11 a module allowed some network
+  could run its containers with full network access. From 2.12 a container has no network unless its module version
+  declares `open = ["containers"]` under `[sandbox.net]` and you approve it (a full-trust grant). A module that relied
+  on networked containers fails those runs with `network_not_granted` until its author ships a version with the grant
+  and you approve it; everything else it does keeps working.
+- **Run-to-completion stages** wait for a node at full speed and are stopped, never slowed, by protection. Only agents
+  of 2.12 or later run them.
+- **New setting and operations:** `open_network` (managed policy may force it off) and the open network kill switch
+  (`oarbank open-network disable|resume`).
+
 ## From 2.10 to 2.11
 
 Oarbank 2.11 says when a node runs its container VM and sizes it as set, approves a machine with what it starts as,

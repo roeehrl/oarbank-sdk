@@ -1,4 +1,4 @@
-"""Host sessions (spec/sandbox.md, "Host sessions"; spec/manifest.md, rule 26): the manifest request, its rules and the
+"""Host sessions (spec/sandbox.md, "Host sessions"; spec/manifest.md, rule 27): the manifest request, its rules and the
 broker client's `host_session_run`."""
 import copy
 import json

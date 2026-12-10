@@ -63,7 +63,7 @@ is an argv array, never a shell string.
 | `[coordinator]` | The module-protocol process: `exec`, `runtime`, optional-verb `capabilities`, `concurrency`, per-verb `timeouts_s`, host-callback `permissions`, the effects `campaign.tick` may request, `env`, and per-platform `variants`. |
 | `[coordinator.move]` | The module's part in a coordinator move: `rules` (a files prefix or a store collection, with class `carry`, `rebuild` or `drop`) and the `effects` the move verbs may request ([module-protocol.md](module-protocol.md#coordinator-moves)). |
 | `[runner]` | The runner-protocol executable: `exec`, `runtime`, `capabilities`, `stop_grace_s`, `checkpoint_grace_s`, `gpu`, `bandwidth_class`, `env`, and per-platform `variants`. |
-| `[[stages]]` | At least one. Each has `name`, optional `after`, and `requires` (node capabilities, reserved `pools`, `needs_pools` that must merely exist, and `resources` cpu/mem_gb/network), plus `timeout_s` and `retry`, per-platform `variants`, a `placement` constraint with its `after` stage, and, for a standalone stage, `default` (the stage a job runs when it names none) and its own `determinism` (`none` for work whose results depend on when it ran, such as ingesting a moving feed: the host never replicates, compares, caches or golden-tests it, and with no capability or pool required it runs before certification: [Stages that run before certification](#stages-that-run-before-certification)). A stage's `checkpoint` (`max_mb`, `min_interval_s`) keeps portable checkpoints ([Portable checkpoints](#portable-checkpoints)). One stage may be the `cleanup` stage, which no job runs ([Cleanup stage](#cleanup-stage)). |
+| `[[stages]]` | At least one. Each has `name`, optional `after`, and `requires` (node capabilities, reserved `pools`, `needs_pools` that must merely exist, and `resources` cpu/mem_gb/network), plus `timeout_s` and `retry`, per-platform `variants`, a `placement` constraint with its `after` stage, and, for a standalone stage, `default` (the stage a job runs when it names none) and its own `determinism` (`none` for work whose results depend on when it ran, such as ingesting a moving feed: the host never replicates, compares, caches or golden-tests it, and with no capability or pool required it runs before certification: [Stages that run before certification](#stages-that-run-before-certification)). A stage's `checkpoint` (`max_mb`, `min_interval_s`) keeps portable checkpoints ([Portable checkpoints](#portable-checkpoints)). A stage may be `run_to_completion` (full speed or not at all, optionally `exclusive` within a class: [Run-to-completion stages](#run-to-completion-stages)). One stage may be the `cleanup` stage, which no job runs ([Cleanup stage](#cleanup-stage)). |
 | `[[services]]` | Node helpers the agent manages through the [service protocol](service-protocol.md): lifecycle, timeouts, restart policy, which pools and capabilities they `provide`, the memory, yield and pause flags, GPU use (`gpu`), `endpoint` for a service jobs reach through the agent (a warm model server), and the inbound `listeners` it serves. |
 | `[sandbox]` | What the module's node-side processes need beyond their own directories, each an operator approves per version: the network (`net.mode`, `net.allow`), inbound listeners the agent opens for it (`net.inbound`), host tools, the GPU, container images and image sets, folders ([sandbox.md](sandbox.md)). |
 | `[[probes]]` | Read-only capability checks (`fingerprint` only), each run every `period_s`. |
@@ -110,7 +110,8 @@ The models enforce these, beyond the per-field types:
     - **2.10:** `sandbox.net.inbound`, `services[].listeners`, `[[workloads]]`, `requires.workload_protocol`, the
       coordinator capability `workload.report` and `coordinator.workload_effects`.
     - **2.11:** `stages[].cleanup`.
-    - **2.12:** `sandbox.host_session` and a stage reserving the `host_session` pool.
+    - **2.12:** `sandbox.net.open`, `stages[].run_to_completion`, `stages[].exclusive`, `sandbox.host_session` and a
+      stage reserving the `host_session` pool.
 
     Every entry of `requires.features` is one this SDK knows.
 13. Every bundle path a node exec names (argv[0], or the script a `python` exec runs) reaches each platform that runs it under `bundle.platform_files`. `datasets.platform_bound` kinds are declared kinds.
@@ -162,7 +163,13 @@ The models enforce these, beyond the per-field types:
     lists no secrets and sets no `checkpoint` or `placement`. A module has at least one other stage. The cleanup stage
     is not counted as standalone (rule 14) or as a stage for `result.merge` (rule 5), and it never compares
     ([Cleanup stage](#cleanup-stage)).
-26. Host sessions ([sandbox.md](sandbox.md#host-sessions)): `sandbox.host_session.pool` matches
+26. `stages[].exclusive` needs `run_to_completion = true`; a bootstrap or cleanup stage is never `run_to_completion`.
+    `sandbox.net.open` lists each scope once, from `containers`, and `containers` needs `sandbox.containers` or
+    `sandbox.container_sets`. Lint: a module that runs containers under a network mode other than `none` without
+    `open = ["containers"]` (its containers have no network), a module with `open = ["containers"]` (full trust), and a
+    run-to-completion stage that keeps checkpoints, whose `timeout_s` exceeds 1800 s, or whose runner is not
+    `cancellable` (a release kills it).
+27. Host sessions ([sandbox.md](sandbox.md#host-sessions)): `sandbox.host_session.pool` matches
     `^[a-z][a-z0-9-]{0,31}$` and `network` is `none` (default), `allowlist` or `open`; `allowlist` needs
     `sandbox.net.mode = "egress-allowlist"` (the same `allow` list applies). A stage that reserves the core pool
     `host_session` reserves exactly one token and needs `sandbox.host_session`; a module that requests it has at least
@@ -170,6 +177,33 @@ The models enforce these, beyond the per-field types:
     15 and 25). No service provides `host_session`, `containers` or `gpu`.
 
 A module may offer both forms of an evaluation. For example, render declares a single `eval` stage and a `render → score` chain; the operator's pipeline setting picks the form for jobs that name no stage. A module may also declare standalone utility stages (an ingestion `sync`, a `fetch` that provisions tools) and enqueue jobs that name them; it then marks its evaluation stage `default = true`.
+
+## Run-to-completion stages
+
+Host protection slows fleet work down when the owner needs the machine: it lowers a job, sends a cooperative runner a
+thread count or a GPU duty, pauses it, and only then stops it. A slow run of most work is still a correct run. A stage
+whose results are **wrong, not merely slow,** when the machine is shared (tests with real deadlines, benchmarks) marks
+itself run-to-completion:
+
+```toml
+[[stages]]
+name = "integration"
+run_to_completion = true    # admit only at full speed; never lowered, throttled or paused
+exclusive = "timing"        # optional: never beside another job of class "timing" on one node
+```
+
+- **Admission.** A job is granted only by a node at full speed: no active protection rule acting on fleet work, no
+  pause, lowering, CPU or GPU cap or uplink hold, no memory pressure, no A/B measurement in progress. With `exclusive`,
+  also only where no other job of a stage with the same class runs. Otherwise it waits, and explain names the reason
+  (`WAITING_FOR_FULL_SPEED`, `EXCLUSIVE_CLASS_BUSY`).
+- **During the run.** Protection never lowers, throttles, duty-cycles or pauses the job. If it must act, the agent
+  stops the job (a checkpointing runner is asked for a checkpoint first) and requeues it: the attempt ends `preempt_rtc`,
+  which is never charged to the job (no retry is used) or to the node.
+- **The owner still wins.** The flag changes how fleet work yields (stop instead of slow), never whether it yields.
+- **Use it rarely.** Such jobs wait for idle machines, so they queue longer on a fleet of personal computers. Keep them
+  short: a release loses the work since the last checkpoint, or all of it. A result that is valid only for one
+  continuous run should not declare `checkpoint`.
+- Workloads cannot use it: they never complete. Goldens of such a stage run the same way.
 
 ## Stages that run before certification
 

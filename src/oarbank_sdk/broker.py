@@ -10,7 +10,8 @@ own container runtime (a VM that mounts only oarbank's job and module-data direc
     if r.exit_code != 0: ...
 
 Mount sources are paths relative to the job's work directory, or `data:<path>` for the module's data directory.
-The container gets no network unless the module was approved for egress and asks for it, and no GPU unless the job's
+The container gets no network unless the module was approved for open container networking (`[sandbox.net] open =
+["containers"]`, core 2.12; `net.mode` covers the module's own processes only) and asks for it, and no GPU unless the job's
 stage reserves the agent's `gpu` pool and asks for `gpus="all"` (CDI on Linux, GPU-PV through WSL containers on
 Windows; macOS runtimes cannot pass one through).
 Images are digest-pinned: one of the module's `containers`, or an image of one of its `container_sets` that the job
