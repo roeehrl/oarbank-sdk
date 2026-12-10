@@ -29,8 +29,9 @@ requires = { resources = { cpu = 4, mem_gb = 8 }, pools = { host_session = 1 } }
   pool of that name on the nodes they want to give you.
 - `network` is what the session's own processes may reach: `none` (the default), `allowlist` (your `sandbox.net.allow`
   hosts through the agent's proxy, so set `net.mode = "egress-allowlist"`), or `open` (any address but loopback and
-  link-local, approved separately). The node's packet filter enforces it per account; a node that cannot is not given
-  the job.
+  link-local: the open network grant, approved separately, the same one containers use). The node's packet filter
+  enforces it per account; a node that cannot is not given the job. When the owner turns open network off, an open
+  session ends and its command answers `network_disabled`.
 - A stage that reserves `host_session` holds one slot for its whole attempt. A job waits (`HOST_SESSION_BUSY`) while
   every slot of the pool is in use. Other stages, goldens included, need no session.
 

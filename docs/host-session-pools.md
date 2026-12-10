@@ -40,6 +40,9 @@ Xcode's own first-run steps stay yours, once per Mac: `sudo xcodebuild -runFirst
 - **Kill switch:** the `host_sessions` setting (Settings → Network) off for the fleet or one node ends every session.
   A machine's managed policy can force it off: `host_sessions = false` in the `dev.codonic.oarbank.agent` profile on
   macOS (the Windows ADMX has the same key).
+- **Open network only:** the open network kill switch (`oarbank open-network disable --node mac-mini-2`, or `--all`)
+  or the `open_network` setting ends every open session and every container with open network; sessions with
+  `none` or the allow list keep running.
 - **One module:** `oarbank host-session unassign mac-mini-2 ci`.
 - **The pool:** `sudo oarbank-node host-session-pool remove macos-ci` ends its sessions and deletes the accounts and
   their homes.
