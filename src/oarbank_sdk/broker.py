@@ -10,11 +10,20 @@ own container runtime (a VM that mounts only oarbank's job and module-data direc
     if r.exit_code != 0: ...
 
 Mount sources are paths relative to the job's work directory, or `data:<path>` for the module's data directory.
-The container gets no network unless the module was approved for egress and asks for it, and no GPU unless the job's
+The container gets no network unless the module was approved for open container networking (`[sandbox.net] open =
+["containers"]`, core 2.12; `net.mode` covers the module's own processes only) and asks for it, and no GPU unless the job's
 stage reserves the agent's `gpu` pool and asks for `gpus="all"` (CDI on Linux, GPU-PV through WSL containers on
 Windows; macOS runtimes cannot pass one through).
 Images are digest-pinned: one of the module's `containers`, or an image of one of its `container_sets` that the job
 listed (jobs.enqueue `images`), whose cosign signature the agent verifies before pulling.
+
+The same endpoint runs commands in a **host session** (spec/sandbox.md, "Host sessions"; core 2.12) for a job whose
+stage reserves the `host_session` pool: as a pooled local account on the node, outside the sandbox, in that account's
+own launchd user domain, sharing the work directory and the `data:` paths the runner names:
+
+    r = broker.host_session_run(["xcrun", "simctl", "list"], cwd="src", env={"CI": "true"},
+                                share=["data:mirrors"], timeout_s=600)
+    if r.timed_out or r.exit_code != 0: ...
 """
 import json
 import os
@@ -101,22 +110,36 @@ class _Pipe:
         self.f.close()
 
 
-def _call(req: dict, timeout: float) -> dict:
+def _call(req: dict, timeout: float, on_event=None) -> dict:
+    """One request, one answer line. With `on_event`, lines carrying an `event` (host_session.run's `stream`) are handed
+    to it before the answer arrives."""
     uri = os.environ.get(ENV)
     if not uri:
-        raise BrokerError("no_broker", "this job has no container broker (declare [sandbox].containers and a `containers` pool)")
+        raise BrokerError("no_broker", "this job has no broker (declare [sandbox].containers and a `containers` pool, or "
+                                       "[sandbox].host_session and a `host_session` pool)")
     s = _connect(uri, timeout)
+    resp = None
     try:
         s.sendall(json.dumps(req).encode() + b"\n")
         buf = b""
-        while not buf.endswith(b"\n"):
-            chunk = s.recv(65536)
-            if not chunk:
+        while resp is None:
+            while b"\n" not in buf:
+                chunk = s.recv(65536)
+                if not chunk:
+                    break
+                buf += chunk
+            if b"\n" not in buf:
+                resp = json.loads(buf or b"{}")
                 break
-            buf += chunk
+            line, buf = buf.split(b"\n", 1)
+            msg = json.loads(line or b"{}")
+            if "event" in msg and "ok" not in msg:
+                if on_event:
+                    on_event(msg)
+                continue
+            resp = msg
     finally:
         s.close()
-    resp = json.loads(buf or b"{}")
     if not resp.get("ok"):
         raise BrokerError(resp.get("error") or "broker_error", resp.get("detail") or "no answer")
     return resp
@@ -143,5 +166,49 @@ def pull(image: str, platform: str = "linux/arm64", timeout_s: float = 1800) -> 
 
 def status(timeout_s: float = 30) -> dict:
     """The runtime's state: {running, images[], gpus}; `gpus` is "all" where this node's runtime passes GPUs through to
-    containers, else "none"."""
+    containers, else "none". With a host session (core 2.12) also `host_session: {available, pool, accounts, free,
+    network, account?, reason?}`."""
     return _call({"op": "status"}, timeout_s)
+
+
+@dataclass
+class SessionResult:
+    """A host-session command's end: `exit_code` (None when it was killed by a signal or ran out of time),
+    `timed_out`, the output's tails and paths (relative to the work directory) and the absolute paths of the `share`d
+    data paths."""
+    exit_code: int | None
+    timed_out: bool = False
+    signal: int | None = None
+    pid: int | None = None
+    account: str = ""
+    stdout_tail: str = ""
+    stderr_tail: str = ""
+    stdout_path: str = ""
+    stderr_path: str = ""
+    duration_s: float = 0.0
+    shared: dict = field(default_factory=dict)
+    extra: dict = field(default_factory=dict)
+
+
+def host_session_run(argv: list[str], cwd: str = ".", env: dict | None = None, timeout_s: float = 3600,
+                     stdin: str | None = None, share: list[str] | None = None, on_output=None) -> SessionResult:
+    """Run one command in this job's host session (spec/sandbox.md, "Host sessions"): as the node's pooled account,
+    outside the sandbox. `cwd` is a path inside the work directory; `env` is the whole environment the command gets
+    besides the session's own HOME, USER, LOGNAME, TMPDIR, PATH and LANG (nothing of the runner's is passed on);
+    `share` lists `data:<path>` directories of the module's data directory the session may read and write from now on
+    (caches kept across jobs). `on_output(stream, text)` receives the output as it arrives. A command that runs out of
+    time returns `timed_out=True`; BrokerError is a refusal (`host_session_not_granted`, `host_session_unsupported`,
+    `host_session_unavailable`, `bad_request`, `bad_cwd`, `bad_share`, `cancelled`)."""
+    req = {"op": "host_session.run", "argv": [str(a) for a in argv], "cwd": cwd, "env": dict(env or {}),
+           "timeout_s": timeout_s}
+    if stdin is not None:
+        req["stdin"] = stdin
+    if share:
+        req["share"] = list(share)
+    if on_output:
+        req["stream"] = True
+    ev = (lambda m: on_output(m.get("stream", "stdout"), m.get("text", "")) if m.get("event") == "output" else None) \
+        if on_output else None
+    r = _call(req, timeout_s + 120, on_event=ev)
+    known = {f for f in SessionResult.__dataclass_fields__ if f != "extra"}
+    return SessionResult(**{k: r[k] for k in known if k in r}, extra={k: v for k, v in r.items() if k not in known | {"ok"}})

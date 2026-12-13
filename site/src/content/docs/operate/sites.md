@@ -3,7 +3,7 @@ title: Sites and shared internet lines
 description: Group nodes that share one internet line into a site, so network-heavy fleet work pauses while a protected program there uploads, within an uplink budget.
 type: how-to
 platforms: [macos, linux, windows]
-core: '2.11.1'
+core: '2.12.0'
 sidebar:
   order: 15
 ---

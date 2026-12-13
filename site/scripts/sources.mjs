@@ -71,6 +71,42 @@ export const PAGES = [
     order: 7,
   },
   {
+    src: 'docs/host-sessions.md',
+    dest: 'build/host-sessions.md',
+    type: 'how-to',
+    description:
+      'Run Xcode, simctl and Virtualization-framework VM tools from an Oarbank module: ask for a host session and run commands as a pooled account on macOS.',
+    platforms: ['macos'],
+    order: 12,
+  },
+  {
+    src: 'docs/networked-containers.md',
+    dest: 'build/networked-containers.md',
+    type: 'how-to',
+    description:
+      'Give an Oarbank module’s containers network with the open network grant, handle network_not_granted and network_disabled, or fetch through the allowlist.',
+    order: 15,
+  },
+  {
+    src: 'docs/run-to-completion.md',
+    dest: 'build/run-to-completion.md',
+    type: 'how-to',
+    title: 'Run a stage at full speed or not at all',
+    description:
+      'Mark an Oarbank stage run-to-completion: its jobs start only on a node at full speed and are stopped and requeued, never slowed, by host protection.',
+    order: 16,
+  },
+  {
+    src: 'docs/host-session-pools.md',
+    dest: 'operate/host-session-pools.md',
+    type: 'how-to',
+    title: 'Give a module host sessions',
+    description:
+      'Give an Oarbank module host sessions on a Mac: make a pool of dedicated accounts, approve and assign the module, and take it back; what a session can do.',
+    platforms: ['macos'],
+    order: 14,
+  },
+  {
     src: 'docs/make-a-node-reachable.md',
     dest: 'operate/make-a-node-reachable.md',
     type: 'how-to',

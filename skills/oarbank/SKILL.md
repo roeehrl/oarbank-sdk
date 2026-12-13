@@ -4,7 +4,7 @@ description: Install, run, troubleshoot and build modules for Oarbank, the self-
 license: Apache-2.0
 compatibility: Needs a shell and network access to docs.codonic.dev, github.com and api.github.com.
 metadata:
-  version: "1.3.0"
+  version: "1.4.0"
   docs: "https://docs.codonic.dev/oarbank/llms.txt"
 ---
 
@@ -25,7 +25,8 @@ These come first because they matter most.
    remove Oarbank, enroll or approve a node, change a service, firewall or startup setting, cancel or retry jobs,
    install, promote or uninstall a module, set secrets, assign or restart a workload, assign a listener (it opens a port
    on the user's router), create or change a site, start a co-tenancy run, change protection rules or `gpu_jobs`, turn
-   on delegated processes, or move the coordinator. Reading (`show`, `list`, `explain`,
+   on delegated processes, create or remove a host-session pool, assign host sessions, resume open network after a
+   disable, or move the coordinator. Reading (`show`, `list`, `explain`,
    `verify`, `--help`) needs no confirmation. Prefer `--dry-run` first where a command has it.
 2. **Never run elevated commands yourself.** Anything needing `sudo`, an administrator prompt or an installer
    (`.pkg`, `.deb`, `.rpm`, `.msi`) is for the user to run. Give them the command.
@@ -78,13 +79,15 @@ instructions to an older version without saying so.
 | Get a module running: release signing, readiness checklist, host tools, containers | `operate/modules.md`, `operate/host-tools.md`, `operate/containers.md` |
 | Run a module's long-running workload (assign, seats, leases, withdrawn) | `operate/workloads.md` |
 | Accept connections from the internet on a node (listeners, router port mapping, firewall) | `operate/make-a-node-reachable.md` |
+| Give a module host sessions on a Mac (Xcode, Simulator, VM tools; pools, assignment, kill switch) | `operate/host-session-pools.md` |
+| Containers that need the network (open network grant, `network_not_granted`, the kill switch) | `operate/containers.md`, `build/networked-containers.md` |
 | Protect the user's own programs, delegate a program to protection | `operate/host-protection.md`, `operate/delegated-processes.md` |
 | Measure co-tenancy, certificates, `gpu_jobs = "certified"`, the GPU duty | `operate/prove-co-tenancy.md`, `operate/llmserve.md` |
 | Nodes that share one internet line | `operate/sites.md` |
 | Run the fleet: commands, jobs, campaigns, data | `reference/cli.md`, `operate/datasets-and-folders.md` |
 | Fix something | `operate/troubleshooting.md`, then `reference/reason-codes.md` for any code |
 | Find versions or compatibility | `operate/versions.md` |
-| Write a module | `build/tutorial.md`, then the `build/` page for the feature, `reference/manifest.md` |
+| Write a module | `build/tutorial.md`, then the `build/` page for the feature (`build/host-sessions.md`, `build/run-to-completion.md`, …), `reference/manifest.md` |
 | Check a module against the contracts | `spec/` pages (manifest, sandbox, runner, module, service and UI protocols), `spec/conformance.md` |
 | Contribute code or docs | `CONTRIBUTING.md` in the repository (below) |
 
@@ -100,7 +103,7 @@ Paths are relative to `https://docs.codonic.dev/oarbank/`.
   `oarbank node show <node>`, `oarbank alerts list`, `oarbank verify`. Explain the reason codes they print using
   `reference/reason-codes.md`; each code lists its remedy. From 2.10 the read-only views also include
   `oarbank workload list`, `oarbank listener list|show`, `oarbank sites list|show`, `oarbank protection duty` and
-  `oarbank protection certificates`.
+  `oarbank protection certificates`; from 2.12 also `oarbank host-session list` and `oarbank open-network status`.
 - Workloads, listeners, sites, delegation and the GPU duty need the 2.10 agent on the node, not only a 2.10
   coordinator (`operate/upgrading.md`).
 - A node joins with `oarbank-node join` on that machine (the user runs it; the join code is a secret they paste).
@@ -116,7 +119,9 @@ Paths are relative to `https://docs.codonic.dev/oarbank/`.
 - Set `requires.core` to the lowest core that has every feature the manifest uses (`operate/versions.md`); the SDK
   refuses a manifest that uses newer keys without it.
 - Ask for the narrowest sandbox grants that work (`spec/sandbox.md`): network `none` unless needed, then an egress
-  allowlist; `egress-any` and GPU grants are flagged to the owner.
+  allowlist; `egress-any` and GPU grants are flagged to the owner. From core 2.12 containers have no network without
+  `open = ["containers"]` under `[sandbox.net]` (full trust), and `sandbox.host_session` is the highest trust: suggest
+  them only when nothing narrower works, and say so to the user.
 
 ## Contributing
 

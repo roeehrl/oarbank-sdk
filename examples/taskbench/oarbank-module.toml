@@ -1,7 +1,9 @@
 # taskbench: an example of secrets and signed container image sets (core 2.5). Each task is a container image of the
 # set "tasks", signed with the module's cosign key: the "attempt" stage runs one task image through the agent's broker,
 # with the provider key it alone receives; "score" (the default stage, the one goldens test) scores a task's log. Its page
-# shows whether the key is set (never its value) with a link to the Secrets tab, and the task images first run.
+# shows whether the key is set (never its value) with a link to the Secrets tab, and the task images first run. A task
+# container reaches the provider over the network, which from core 2.12 is a grant of its own (open = ["containers"]):
+# the module's egress allowlist covers its own processes, not its containers.
 manifest = 1
 
 [module]
@@ -15,7 +17,7 @@ stability = "experimental"
 description = "Runs signed task images with a provider key only the attempt stage receives"
 
 [requires]
-core = ">=2.5,<3"
+core = ">=2.12,<3"
 platforms = ["darwin-arm64", "linux-arm64", "linux-amd64", "windows-amd64"]
 module_protocol = [1]
 runner_protocol = [1]
@@ -49,7 +51,7 @@ name = "provider_key"
 description = "API key of the model provider the task harness calls"
 
 [sandbox]
-net = { mode = "egress-allowlist", allow = ["api.provider.example"] }
+net = { mode = "egress-allowlist", allow = ["api.provider.example"], open = ["containers"] }
 
 [[sandbox.container_sets]]
 name = "tasks"

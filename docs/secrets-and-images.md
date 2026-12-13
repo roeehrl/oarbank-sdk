@@ -94,6 +94,8 @@ A coordinator verb that truly needs the value declares `coordinator.permissions 
 
    The agent verifies the signature before it pulls. An image outside the set, unsigned, or not listed by the job is
    refused with `image_not_approved`.
+   A container runs without network unless it asks for `network=True`, which from core 2.12 needs the open network
+   grant, `open = ["containers"]` under `[sandbox.net]` ([Give your containers network](networked-containers.md)).
 
 4. To approve images by list rather than one signature each, publish a signed index instead and name it in the set
    (`index = "ghcr.io/example/swe-tasks-index:current"`): an OCI artifact whose layer

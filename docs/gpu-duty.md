@@ -86,7 +86,10 @@ is where the module translates the duty for it.
 ## Prove it with the conformance kit
 
 List one or more duty specs in `conformance.json`: tasks that run long enough to measure (the kit stops a `cancellable`
-runner when it has measured):
+runner when it has measured). Make each task long even at full speed: a runner that ignores its duty finishes it
+sooner, and a task that ends before the window is over is reported as a skip, so on a fast machine a broken runner
+would not be caught. llmserve's duty spec runs eight prompts of 4000 tokens, over half a minute at full speed on a
+recent Mac, and the kit stops it after five seconds:
 
 ```json
 {"duty_specs": [{"name": "batch-at-0.3", "stage": "batch", "duty": 0.3, "window_s": 4,

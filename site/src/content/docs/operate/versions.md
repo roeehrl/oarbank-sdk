@@ -3,14 +3,14 @@ title: Versions and compatibility
 description: Find the Oarbank core, agent and module SDK versions you have, the latest release, which SDK features need which core, and docs for older versions.
 type: reference
 platforms: [macos, linux, windows]
-core: '2.11.1'
+core: '2.12.0'
 sidebar:
   order: 19
 ---
 
 Oarbank has two version lines. The **core** (the coordinator and the node agent, in
-[roeehrl/oarbank](https://github.com/roeehrl/oarbank)) is at 2.11.1. The **module SDK** (`oarbank-sdk`, in
-[roeehrl/oarbank-sdk](https://github.com/roeehrl/oarbank-sdk)) is at 1.8.0. These docs describe those releases.
+[roeehrl/oarbank](https://github.com/roeehrl/oarbank)) is at 2.12.0. The **module SDK** (`oarbank-sdk`, in
+[roeehrl/oarbank-sdk](https://github.com/roeehrl/oarbank-sdk)) is at 1.9.0. These docs describe those releases.
 
 ## Find the installed versions
 
@@ -43,6 +43,7 @@ The first line of [llms.txt](/oarbank/llms.txt) names the release these docs des
 
 | Core | Date | Module SDK |
 |---|---|---|
+| 2.12.0 | 2026-12-11 | 1.9.0 |
 | 2.11.1 | 2026-10-17 | 1.8.0 |
 | 2.11.0 | 2026-10-15 | 1.8.0 |
 | 2.10.4 | 2026-10-14 | 1.7.0 |
@@ -73,6 +74,9 @@ whose `requires.core` excludes it ([Versioning and deprecation](/oarbank/spec/ve
 | Inbound listeners: `[sandbox].net.inbound` and `services[].listeners` | 1.7 | `>= 2.10` |
 | Workloads: `[[workloads]]`, `requires.workload_protocol` and the `workload.report` capability | 1.7 | `>= 2.10` |
 | A cleanup stage: `stages[].cleanup` ([Cleanup stage](/oarbank/spec/manifest#cleanup-stage)) | 1.8 | `>= 2.11` |
+| Open network for containers: `sandbox.net.open = ["containers"]` ([Give your containers network](/oarbank/build/networked-containers)) | 1.9 | `>= 2.12` |
+| Run-to-completion stages: `stages[].run_to_completion` and `stages[].exclusive` ([Run a stage at full speed or not at all](/oarbank/build/run-to-completion)) | 1.9 | `>= 2.12` |
+| Host sessions: `sandbox.host_session` and a stage reserving the `host_session` pool, macOS nodes only ([Run Xcode and VM tools in a host session](/oarbank/build/host-sessions)) | 1.9 | `>= 2.12` |
 
 Stages that run before certification ([Running modules](/oarbank/operate/modules#which-stages-run-before-certification))
 need no new key and no core floor: a 2.9 coordinator applies the rule to modules as they are.

@@ -3,7 +3,7 @@ title: Troubleshooting
 description: "Troubleshoot Oarbank: why a job waits, a node takes no work or setup stalls, where each computer keeps its logs, and fixes for macOS, Linux and Windows."
 type: troubleshooting
 platforms: [macos, linux, windows]
-core: '2.11.1'
+core: '2.12.0'
 sidebar:
   order: 20
 ---

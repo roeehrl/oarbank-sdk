@@ -3,7 +3,7 @@ title: Settings
 description: "Oarbank settings at fleet, group and node scope: node groups and labels, locks, bulk changes, canary then promote, campaign overrides and settings as code."
 type: how-to
 platforms: [macos, linux, windows]
-core: '2.11.1'
+core: '2.12.0'
 sidebar:
   order: 5
 ---
@@ -12,7 +12,7 @@ Every owner choice in Oarbank, from how much memory a node keeps for its user to
 a **setting**. There is one list of settings, one store of the values you set, and one rule that says, for every node,
 which value is in effect and where it comes from. The console and the `oarbank settings` command show the same thing.
 
-This page covers Oarbank 2.11.1. In 2.8 and earlier, policy and caps were stored per node (`oarbank node policy`,
+This page covers Oarbank 2.12.0. In 2.8 and earlier, policy and caps were stored per node (`oarbank node policy`,
 `oarbank node limits`); 2.9 converts them once, on upgrade, and those commands are gone
 ([Upgrading](/oarbank/operate/upgrading#settings-after-the-upgrade)).
 
@@ -73,7 +73,7 @@ oarbank settings schema                              # every key: type, unit, sc
 | Containers (2.11) | `containers` (`always`, the default; `on_demand`, recommended; `off`); advanced: `containers_idle_stop_s` (600) ([Containers on nodes](/oarbank/operate/containers#choose-when-a-node-runs-its-container-vm)) |
 | Module data | `module_retention_days` (from 2.11): how long a node keeps what a module left there after the module is turned off on it, 7 by default; `0` deletes it at once ([When a module leaves a node](/oarbank/operate/modules#when-a-module-leaves-a-node)) |
 | Protection | `protection.mode`, `protection.rules`, `protection.node` ([Host protection](/oarbank/operate/host-protection)), `delegated_processes` (off by default: [Delegated processes](/oarbank/operate/delegated-processes)) |
-| Network | `inbound_listeners` (assigned listeners may open; on by default); advanced: `listener_port_range` (the internal ports listeners bind, default `41000-41999`). Fleet only: `listener_probe_endpoint` (an `https://` probe endpoint you run elsewhere), `listener_stun_server` (`host:port`; none by default) ([Make a node reachable](/oarbank/operate/make-a-node-reachable)) |
+| Network | `inbound_listeners` (assigned listeners may open; on by default); `open_network` (containers and host sessions of modules approved for open network may use it; on by default; 2.12, [Containers](/oarbank/operate/containers#open-network-for-containers)); `host_sessions` (modules assigned host sessions may run commands as a pooled account on a Mac; on by default, and nothing runs until you make a pool; off ends running sessions; 2.12, [Give a module host sessions](/oarbank/operate/host-session-pools)); advanced: `listener_port_range` (the internal ports listeners bind, default `41000-41999`). Fleet only: `listener_probe_endpoint` (an `https://` probe endpoint you run elsewhere), `listener_stun_server` (`host:port`; none by default) ([Make a node reachable](/oarbank/operate/make-a-node-reachable)) |
 | Host tools | `tool.<id>.path` ([Host tools](/oarbank/operate/host-tools)) |
 | Fleet only | `ntfy.url`, `ntfy.click_base` (notifications), `console_listen` (where the console listens: `localhost`, `tailscale`, IP addresses, `all`), `console_https` (`off` or `tailscale`: https on the machine's MagicDNS name, for passkeys), `console_hosts` (extra console host names) ([Open the console from another device](/oarbank/operate/coordinator#open-the-console-from-another-device)), `replica_rate` (0 to 1), `new_node_state` and `new_node_modules` (what a machine you approve starts as: [Adding machines](/oarbank/operate/adding-machines#approve-a-waiting-machine)) |
 | Every module | `enabled`, `services.disabled`, `pipeline`, `replica_rate`, set with `--module <module>` ([Module settings](#module-settings)) |
@@ -258,7 +258,7 @@ battery, while the owner can still tighten caps from the console.
 
 | Key | Type | Stricter |
 |---|---|---|
-| `run_on_battery`, `inbound_listeners`, `workloads`, `delegated_processes` | boolean | off |
+| `run_on_battery`, `inbound_listeners`, `open_network`, `host_sessions`, `workloads`, `delegated_processes` | boolean | off |
 | `screen_sharing_present`, `mem_in_use_bound`, `hard_limits` | boolean | on |
 | `user_present_slots`, `max_slots`, `jobs`, `vm_cpus` | integer | lower |
 | `cpu_cores`, `mem_gb`, `vm_mem_gb`, `disk_gb`, `staging_mbps` | number | lower |
