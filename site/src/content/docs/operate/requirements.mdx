@@ -33,7 +33,7 @@ A fleet is one coordinator and any number of nodes. The coordinator can also be 
 <Tabs syncKey="os">
   <TabItem label="macOS" icon="apple">
     - **macOS 15 or later on Apple silicon or Intel.** There is one package per architecture.
-    - **Installer:** a `.pkg`, signed with Developer ID and notarized by Apple, installed by hand or through MDM. Administrator rights are needed to install it. It adds **Oarbank Node** to the menu bar for joining, and a small helper that asks for an administrator when the node joins or leaves as the system service.
+    - **Installer:** a `.pkg`, signed with Developer ID (Codonic Dev LLC, team `J9WSQUD2PU`, from 2.12) and notarized by Apple, installed by hand or through MDM. Administrator rights are needed to install it. It adds **Oarbank Node** to the menu bar for joining, and a small helper that asks for an administrator when the node joins or leaves as the system service.
     - **Service:** joined as the system service (`sudo oarbank-node join`, or **System service** in the join
       window), the agent runs under its own `_oarbank` account and starts at boot, before anyone logs in. Joined for
       the user, it runs as a LaunchAgent while that user is logged in.

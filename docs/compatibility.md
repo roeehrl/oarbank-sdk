@@ -41,7 +41,7 @@ WSL containers on Windows, with the versions of the tools involved. **Tests** ar
 |---|---|---|---|---|---|---|---|
 | Verified | No GPU (virtual machine) | Ubuntu 26.04 LTS, kernel 7.0, linux-arm64 | host | host: none; containers: none | `test_gpu_apis` passed | A virtual machine with no GPU device, only Mesa's lavapipe, a CPU Vulkan device. Detection correctly reports no API, the gpuinfo module is `undetected` and explain says `GPU_API_MISSING`. | [maintainers, `df64852`, 2026-10-04](https://github.com/roeehrl/oarbank/commit/df6485221bbdad04cb59d68976c4728327c7971b) |
 | Untested | NVIDIA GPU with the NVIDIA Container Toolkit | Linux (amd64 or arm64) | – | – | to run: `doctor_probe_gpu`, `test_gpu_apis` | Does a container get the GPU through CDI, with `cuda` in `gpu_apis.containers`? | [Help wanted: #12](https://github.com/roeehrl/oarbank/issues/12) |
-| Untested | AMD GPU (ROCm or Mesa) or Intel GPU (Arc, Iris Xe or integrated) | Linux (amd64 or arm64) | – | – | to run: `doctor_probe_gpu`, `test_gpu_apis` | Are `rocm`, `vulkan` and `opencl` detected correctly, and does a container reach the GPU through CDI (`/dev/dri`, and `/dev/kfd` for ROCm)? | [Help wanted: #13](https://github.com/roeehrl/oarbank/issues/13) |
+| Untested | AMD GPU (ROCm or Mesa) or Intel GPU (Arc, Iris Xe or integrated) | Linux (amd64 or arm64) | – | – | to run: `doctor_probe_gpu`, `test_gpu_apis` | Are `rocm`, `vulkan` and `opencl` detected correctly, on the host and in a sandboxed module, and does a container reach the GPU (through a CDI spec, or from core 2.12 without one: `--device /dev/dri`, and `/dev/kfd` for ROCm)? | [Help wanted: #13](https://github.com/roeehrl/oarbank/issues/13) |
 
 ## Windows
 
