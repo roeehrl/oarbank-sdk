@@ -39,6 +39,12 @@ on purpose: read the first item before you update.
   runner calls `broker.run(..., network=True)` needs the new grant. Ask its author for a version that declares it and
   needs core 2.12 (`requires.core = ">=2.12"`); install and approve that version after the update. Until then those
   container runs fail with `network_not_granted`; everything else the module does keeps working.
+- **Macs on a signed 2.10 or 2.11 package: install 2.12.0 by hand once.** From 2.12 the macOS packages are signed by
+  Codonic Dev LLC (team `J9WSQUD2PU`) instead of BlueGuru LLC (`MKNM96EU7J`). A Mac node or coordinator on a signed
+  2.10 or 2.11 package accepts package updates only from the old team, so the fleet update refuses 2.12.0 there as
+  "wrong signer". Install the 2.12.0 package on each such Mac once (`sudo installer -pkg
+  oarbank-agent-2.12.0-macos-arm64.pkg -target /`, or the coordinator package; an MDM can push it unchanged). Later
+  updates go through the fleet as usual. Linux and Windows machines are not affected.
 - **Approve open network only for modules you trust that much.** The approval shows **OPEN NETWORK**, and the Modules
   page marks the version **full trust**: its containers reach your local network and, on a Mac, the Mac's own local
   services through the container VM ([Open network for containers](/oarbank/operate/containers#open-network-for-containers)).
@@ -46,7 +52,8 @@ on purpose: read the first item before you update.
 ### Update
 
 Update the fleet from the coordinator, as for any release: fetch (or import) 2.12.0, sign it in signing mode, and start
-the rollout ([Update the fleet](/oarbank/operate/update-and-remove#update-the-fleet)). Run-to-completion stages and
+the rollout ([Update the fleet](/oarbank/operate/update-and-remove#update-the-fleet)), after the one-time install by
+hand on Macs that run a signed 2.10 or 2.11 package (above). Run-to-completion stages and
 host sessions need the 2.12 agent on the node, not only a 2.12 coordinator.
 
 ### What behaves differently after the upgrade

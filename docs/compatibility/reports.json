@@ -138,7 +138,7 @@
       "family": "linux",
       "hardware": "AMD GPU (ROCm or Mesa) or Intel GPU (Arc, Iris Xe or integrated)",
       "os": "Linux (amd64 or arm64)",
-      "question": "Are `rocm`, `vulkan` and `opencl` detected correctly, and does a container reach the GPU through CDI (`/dev/dri`, and `/dev/kfd` for ROCm)?",
+      "question": "Are `rocm`, `vulkan` and `opencl` detected correctly, on the host and in a sandboxed module, and does a container reach the GPU (through a CDI spec, or from core 2.12 without one: `--device /dev/dri`, and `/dev/kfd` for ROCm)?",
       "issue": 13
     },
     {
