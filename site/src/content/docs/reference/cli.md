@@ -3,13 +3,13 @@ title: Command-line reference
 description: "Oarbank command-line reference: every command an operator or module author runs, what it does and where it is installed on macOS, Linux and Windows."
 type: reference
 platforms: [macos, linux, windows]
-core: '2.12.1'
+core: '2.13.0'
 sidebar:
   order: 1
 ---
 
 Oarbank has six commands. Every one prints its full usage with `--help`, and `oarbank <command> --help` shows a
-command's own arguments. This page lists them as of Oarbank 2.12.1 and module SDK 1.9.0.
+command's own arguments. This page lists them as of Oarbank 2.13.0 and module SDK 1.9.0.
 
 | Command | Runs on | What it is |
 |---|---|---|
@@ -82,7 +82,7 @@ Commands that change the fleet share these flags:
 | `oarbank node state <node> active\|paused\|draining` | Take work, stop taking work, or finish current work and then stop |
 | `oarbank node mode <node> fleet_first\|moderate\|strict_yield` | The node's own protection mode (how strongly it yields to the person using it) |
 | `oarbank node label <node> <a,b> [--remove]` | Add or remove owner labels |
-| `oarbank node sign <node>` | Sign the node's statement (folders and tool paths it did not find itself), in signing mode |
+| `oarbank node sign <node> [--show] [--yes] [--expect-sha256 HEX]` | Sign the node's statement (folders, tool paths, listeners, host-session assignments and pools), in signing mode. It checks the statement, prints what the signature grants, what changed since the last one signed and its sha256, and asks at a terminal; `--show` signs nothing; `--yes` alone never signs a change to host-session pools: confirm at a terminal or pass `--expect-sha256` (2.13) |
 | `oarbank node confirm-identity <node>` | Confirm a node's identity after a key change |
 | `oarbank protection show <node>` | The node's effective protection rules and where each comes from |
 | `oarbank protection set\|preview <node\|fleet\|group:G> <file>` | Replace (or preview replacing) one scope's own protection section, from a JSON or TOML file |
@@ -148,14 +148,22 @@ From 2.12 ([Containers](/oarbank/operate/containers#open-network-for-containers)
 
 ### Host sessions
 
-From 2.12, macOS nodes ([Give a module host sessions](/oarbank/operate/host-session-pools)). The pools themselves are
-made on the node with `oarbank-node host-session-pool`.
+From 2.12, macOS nodes ([Give a module host sessions](/oarbank/operate/host-session-pools)). From 2.13 you declare a
+node's pools from the coordinator; a pool made on the node with `oarbank-node host-session-pool` stays local until you
+adopt it. Every pool command changes the node's statement, which you then sign with `oarbank node sign <node>`
+(signing mode only). Applying a pool change restarts the node's helper: running host sessions there end and their jobs
+are requeued.
 
 | Command | What it does |
 |---|---|
 | `oarbank host-session list [<node> \| --node N] [--json]` | Each node's pools (slots, free, network modes proved) and the modules assigned there, and whether the node applied the assignment |
 | `oarbank host-session assign <node> <module> [--pool P]` | Let the module's approved host-session stages run on the node; it goes into the node's signed statement |
 | `oarbank host-session unassign <node> <module>` | Take it back: running sessions of the module there end |
+| `oarbank host-session pool set <node\|group> <pool> --slots N [--modules m1,m2] [--home-max-gb G]` | Declare a pool (1 to 8 slots, at most 4 pools a node), or resize it; on a group, every member or none (2.13) |
+| `oarbank host-session pool remove <node\|group> <pool>` | Take a declared pool off: root kills what runs in its accounts and deletes them (2.13) |
+| `oarbank host-session pool adopt <node> <pool>` | Declare a pool made on the Mac at its current size, so the coordinator manages it from then on (2.13) |
+| `oarbank host-session pool release <node> <pool>` | Ask root to clean the pool's quarantined slots now (2.13) |
+| `oarbank host-session pool list [<node>] [--json]` | Each pool's declared and actual slots and its state: pending signature, applying, applied, failed or forbidden (2.13) |
 
 ### Host tools
 
@@ -204,13 +212,13 @@ made on the node with `oarbank-node host-session-pool`.
 | `oarbank account list\|create\|disable\|enable\|role\|reset-totp\|password [name]` | Console accounts (`--role admin\|operator\|viewer`) |
 | `oarbank token create\|revoke` | Personal access tokens |
 | `oarbank console login [--open]` | A console sign-in link |
-| `oarbank agent list\|upload\|sign\|canary\|promote\|rollback` | Node agent self-update; `list` shows the version every node runs |
-| `oarbank update status\|releases\|import\|fetch\|sign\|plan\|start\|pause\|resume\|halt\|rollback\|skip\|hold\|unhold\|pin\|unpin\|coordinator` | Fleet updates: whole node packages and the coordinator, ring by ring ([Update the fleet](/oarbank/operate/update-and-remove#update-the-fleet)) |
-| `oarbank release build\|keygen\|sign\|promote\|list` | Release bundles and the release signing key |
-| `oarbank owner show\|set\|disable\|rescue-move` | The owner key set (signing mode) |
-| `oarbank coordinator status\|prepare\|move\|sign\|cancel\|finalize` | How the coordinator runs (`status`), and moving it to another machine |
+| `oarbank agent list\|upload\|sign\|canary\|promote\|rollback` | Node agent self-update; `list` shows the version every node runs. `sign` shows the build's sha256 and confirms: without a terminal it needs `--yes` or `--expect-sha256 <hex>` of the binary; `--show` signs nothing (2.13) |
+| `oarbank update status\|releases\|import\|fetch\|sign\|plan\|start\|pause\|resume\|halt\|rollback\|skip\|hold\|unhold\|pin\|unpin\|coordinator` | Fleet updates: whole node packages and the coordinator, ring by ring ([Update the fleet](/oarbank/operate/update-and-remove#update-the-fleet)). `sign <version>` shows the manifest's sha256 and confirms: without a terminal it needs `--yes` or `--expect-sha256 <hex>` of `oarbank-fleet-<version>.json`; `--show` signs nothing (2.13) |
+| `oarbank release build\|keygen\|sign\|promote\|list` | Release bundles and the release signing key. `sign <release> [--promote]` shows the bundle's sha256 and confirms: without a terminal it needs `--yes` or `--expect-sha256 <hex>`; `--show` signs nothing (2.13) |
+| `oarbank owner show\|set\|disable\|rescue-move` | The owner key set (signing mode). `rescue-move` shows where the move takes the fleet and asks; `--yes` alone never signs it: confirm at a terminal or pass `--expect-sha256` of the request file (2.13) |
+| `oarbank coordinator status\|prepare\|move\|sign\|cancel\|finalize` | How the coordinator runs (`status`), and moving it to another machine. `sign` (and `move --owner-key <key>`) shows where the fleet goes and asks; `--yes` alone never signs a move: confirm at a terminal or pass `--expect-sha256 <hex>` from `--show` (2.13) |
 | `oarbank coordinator migrate [--status]` | Move a 2.8 per-user coordinator to the system service (macOS, Linux); `--status` shows what is installed and the migration record |
-| `oarbank coordinator-build list\|upload\|sign`, `oarbank vendor-metadata upload <dir>` | Coordinator builds and update metadata for moves and agents |
+| `oarbank coordinator-build list\|upload\|sign` (`sign` confirms like `agent sign`: `--yes` or `--expect-sha256 <archive sha256>` without a terminal; `--show` signs nothing), `oarbank vendor-metadata upload <dir>` | Coordinator builds and update metadata for moves and agents |
 | `oarbank op <operation> [target]` / `oarbank ops` | Any operation from the registry, and the registry itself |
 
 ### Removed in 2.9
@@ -237,9 +245,10 @@ administrator and never creates a second fleet over an existing one.
 | `oarbank-node join` | Join this machine: prompts for the code (hidden), or `--code-stdin`, `--code-file PATH`; `--coordinator URL` joins by address with a device code. Checks first, then waits until joined (`--no-wait`, `--wait SECONDS`). macOS: `--scope system` (the default with `sudo`) or `personal`. Also `--name`, `--containers` (Windows), `--json`, `--force` |
 | `oarbank-node check` | The same checks without joining: the code's format and expiry, DNS, the port, the coordinator's identity and certificate authority, the clock |
 | `oarbank-node status [--json] [--follow]` | Where the node is: not joined, waiting for approval, connected, or why joining failed |
-| `oarbank-node leave` | Forget the coordinator: the node's key, certificate, caches and logs go |
+| `oarbank-node leave` | Forget the coordinator: the node's key, certificate, caches and logs go; on a Mac it also clears the node id root pinned for declared host-session pools |
 | `oarbank-node doctor [--json]` | Status, the checks against the node's coordinator, the container runtime and, from 2.12, the host-session pools |
 | `sudo oarbank-node host-session-pool create <pool> --slots N [--home-max-gb G] [--modules m1,m2] [--dry-run]` | macOS, 2.12: make a pool of N hidden, non-admin accounts for host sessions and install the root helper with the first pool ([Give a module host sessions](/oarbank/operate/host-session-pools)) |
+| `sudo oarbank-node host-session-pool repin` | macOS, 2.13: forget the node id root pinned for declared pools, after the Mac re-joined under a new id |
 | `sudo oarbank-node host-session-pool list [--json]`, `sudo oarbank-node host-session-pool remove <pool> [--dry-run]` | The node's pools, and remove one with its accounts |
 | `oarbank-agent policy` | The managed policy in force, as JSON; a join code shows as `(set)` |
 | `oarbank-agent tools detect` | Detect the node's host tools now and print what was found (run as the agent's account) |

@@ -3,13 +3,13 @@ title: Running modules
 description: "Run Oarbank modules: install, approve, enable and sign a release, follow its readiness checklist to running jobs, and see why a doctor check stops jobs."
 type: how-to
 platforms: [macos, linux, windows]
-core: '2.12.1'
+core: '2.13.0'
 sidebar:
   order: 6
 ---
 
 Oarbank runs no work of its own: every job type is a **module**, delivered as a bundle (`.mfb`). This page takes a
-module from its bundle to running jobs, as of Oarbank 2.12.1. The commands work from the console's **Modules** page too.
+module from its bundle to running jobs, as of Oarbank 2.13.0. The commands work from the console's **Modules** page too.
 
 ## From bundle to running work
 
@@ -57,6 +57,8 @@ oarbank release sign <release> --promote     # once per waiting platform release
 oarbank release sign <release>               # a canary or pinned node's own release: never --promote it
 ```
 
+From 2.13 `release sign` prints what the signature vouches for and the bundle's sha256, then asks `[y/N]`. Without a
+terminal (a script) it needs `--yes` or `--expect-sha256 <hex>`; `--show` prints and signs nothing.
 Until a release is signed, Oarbank names it everywhere you look:
 
 - a banner on the **Fleet**, **Modules** and **Settings** pages, with each waiting release's platform, contents and
@@ -70,7 +72,7 @@ Until a release is signed, Oarbank names it everywhere you look:
 
 The coordinator builds a platform's release once per set of modules, so nodes connecting while a candidate waits change
 nothing. Signing, the owner key set and developer mode are explained in
-[release-signing.md](https://github.com/roeehrl/oarbank/blob/v2.12.1/docs/release-signing.md) in the core's repository.
+[release-signing.md](https://github.com/roeehrl/oarbank/blob/v2.13.0/docs/release-signing.md) in the core's repository.
 
 ## The readiness checklist
 

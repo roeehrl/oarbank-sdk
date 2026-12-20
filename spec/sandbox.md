@@ -332,7 +332,7 @@ requires.pools = { host_session = 1 }
 ```
 
 - **What it is.** A host session is a dedicated, hidden, non-admin local account from a pool the owner provisions on
-  the node (`oarbank-node host-session-pool create macos-ci --slots 2`), one account per slot. A job of a stage that
+  the node (declared from the coordinator with `oarbank host-session pool set <node> macos-ci --slots 2` since core 2.13, or made on the Mac with `oarbank-node host-session-pool create macos-ci --slots 2`), one account per slot. A job of a stage that
   reserves `host_session` holds one slot for its whole attempt; while it waits for a free slot, explain says
   `HOST_SESSION_BUSY`.
 - **Who runs what.** The runner stays in its sandbox and asks its broker (`OARBANK_BROKER`). The agent's root helper

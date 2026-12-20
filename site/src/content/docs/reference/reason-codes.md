@@ -2,18 +2,35 @@
 title: Reason codes and alerts
 description: What each code from oarbank explain, a job's attempts, a node's protection log and an alert means, how severe it is and what to run to fix it.
 type: reference
-core: '2.12.1'
+core: '2.13.0'
 sidebar:
   order: 2
 ---
 
 Oarbank explains itself with codes. `oarbank explain job <id>` and `oarbank explain node <id>` answer with the
 scheduler's own codes, every attempt ends with one, host protection logs one for each action, and alerts name a rule.
-These tables are generated from the core's contracts (`oarbank.contracts`) for Oarbank 2.12.1.
+These tables are generated from the core's contracts (`oarbank.contracts`) for Oarbank 2.13.0.
 
 Severity runs from P1 (information) to P5 (needs a person now). A **remedy** is an operation you can run with
 `oarbank op <operation> <target>` (preview it with `--dry-run`), or its matching command in
 [the command-line reference](/oarbank/reference/cli). Module codes look like `<module-short>/<code>`.
+
+## New in 2.13
+
+What the codes added in 2.13 mean for you, and what to do. The full messages are in the tables below.
+
+### Declared host-session pools
+
+A pool you declare from the coordinator ([Give a module host sessions](/oarbank/operate/host-session-pools#declare-a-pool-from-the-coordinator))
+is made by root on the Mac only after you sign the node's statement. While it is not there, a job that needs it says
+why instead of `HOST_SESSION_POOL_MISSING`. The same codes answer a pool operation that is refused.
+
+| Code | Meaning | What you do |
+|---|---|---|
+| `HOST_SESSION_POOL_APPLYING` | The pool is declared for the node but not applied yet: its statement waits for your signature, or is signed and root has not reported it | `oarbank node sign <node>`; then wait for the node's next report |
+| `HOST_SESSION_POOL_FAILED` | Root on the node could not apply the declared pool; the message carries the error | Read it on the node page's Host sessions card or in `oarbank host-session pool list <node>`; change or remove the pool and sign again |
+| `HOST_SESSION_POOLS_FORBIDDEN` | The node keeps its host-session pools local (`host_session_pools = local`, which its managed policy can force) | Make the pool on the Mac with `sudo oarbank-node host-session-pool create`, or set `host_session_pools` to `declared` where the policy allows it |
+| `HOST_SESSION_POOLS_UNSIGNED` | The fleet does not sign, and root accepts only a statement signed by the owner keys it pins | Turn release signing on, or make the pool on the Mac |
 
 ## New in 2.12
 
@@ -27,7 +44,7 @@ A job of a stage that holds a host session waits with one of these until a node 
 | Code | Meaning | What you do |
 |---|---|---|
 | `HOST_SESSION_NOT_ASSIGNED` | The module is not assigned host sessions on the node, or the node has not applied the signed statement yet | `oarbank host-session assign <node> <module>`; with release signing on, sign the node's statement |
-| `HOST_SESSION_POOL_MISSING` | The node has no pool of the name the module asks for, or its root helper is not running | On the Mac: `sudo oarbank-node host-session-pool create <pool> --slots N`; `oarbank-node doctor` shows the helper |
+| `HOST_SESSION_POOL_MISSING` | The node has no pool of the name the module asks for, or its root helper is not running | Declare the pool (2.13: `oarbank host-session pool set <node> <pool> --slots N`, then sign), or on the Mac: `sudo oarbank-node host-session-pool create <pool> --slots N`; `oarbank-node doctor` shows the helper |
 | `HOST_SESSION_NETWORK_UNENFORCED` | The node's packet filter did not prove the session network the module asks for (`none`, `allowlist` or `open`) | Nothing: the job runs on a node that proved it; `oarbank host-session list` shows each node's proved modes |
 | `HOST_SESSION_DISABLED` | `host_sessions` is off on the node, or its managed policy forces it off | Turn the setting on for the node, unless the policy is meant to forbid it |
 | `HOST_SESSION_OPEN_NETWORK_OFF` | The session asks for open network and open network is off on the node | `oarbank open-network resume --node <node>`, or turn `open_network` on, if you want it there |
@@ -213,7 +230,11 @@ the values the agent and the coordinator write on an attempt that ended with the
 | `HOST_SESSION_DISABLED` | Host sessions are off on this node (host_sessions = off, or the machine's managed policy): its host-session stages run elsewhere | P1 | – | `settings.apply` | – |
 | `HOST_SESSION_NOT_ASSIGNED` | Module {module} is not assigned host sessions on this node (or the node has not applied the signed statement yet) | P1 | – | `hostsessions.assign`, `nodes.sign_statement` | – |
 | `HOST_SESSION_UNSUPPORTED` | This node runs no host sessions ({detail}): they need a macOS system install of core 2.12 or later | P1 | – | – | – |
-| `HOST_SESSION_POOL_MISSING` | This node has no host-session pool {pool} for {module}, or its root helper is not running (oarbank-node host-session-pool create on the node) | P1 | – | – | – |
+| `HOST_SESSION_POOL_MISSING` | This node has no host-session pool {pool} for {module}, or its root helper is not running (declare the pool, or oarbank-node host-session-pool create on the node) | P1 | – | `hostsessions.pool_set` | – |
+| `HOST_SESSION_POOLS_UNSIGNED` | Declared host-session pools need owner signing: root on the node accepts only a statement signed by the owner keys it pins, and this fleet does not sign | P1 | – | – | – |
+| `HOST_SESSION_POOLS_FORBIDDEN` | This node keeps its host-session pools local (host_session_pools = local, a machine's managed policy can force it): they are made on the machine | P1 | – | – | – |
+| `HOST_SESSION_POOL_APPLYING` | Host-session pool {pool} is declared for this node but not applied yet ({detail}): sign the node statement, then root on the node makes it | P1 | – | `nodes.sign_statement` | – |
+| `HOST_SESSION_POOL_FAILED` | The node's root job could not apply the declared host-session pool {pool}: {detail} | P1 | – | `hostsessions.pool_set`, `hostsessions.pool_remove` | – |
 | `HOST_SESSION_NETWORK_UNENFORCED` | This node cannot enforce the host-session network {network} for pool {pool} (its packet filter did not prove it): the job runs only where it can | P1 | – | – | – |
 | `HOST_SESSION_OPEN_NETWORK_OFF` | Open network is off on this node (the owner's kill switch or the open_network setting): its open host sessions run elsewhere | P1 | – | `network.resume_open`, `settings.apply` | – |
 | `HOST_SESSION_BUSY` | Every slot of host-session pool {pool} is in use ({free} free): the job waits | P1 | – | – | – |

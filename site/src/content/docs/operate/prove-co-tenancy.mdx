@@ -2,7 +2,7 @@
 title: Prove co-tenancy is safe
 description: "Prove co-tenancy is safe: measure what fleet work costs a protected program with the paired on/off harness, earn a certificate, and run GPU work beside it."
 type: how-to
-core: "2.12.1"
+core: "2.13.0"
 platforms: [macos, linux, windows]
 sidebar:
   order: 11
@@ -39,7 +39,9 @@ tags        = ["uplink"]
   is picked up at once.
 - `event` counts the lines whose `event` field (or `event_key`, a dotted path) equals it.
 - A `during` block's phase comes from `enter`/`exit` events or from a `field` of one event type; `immediate = true`
-  pauses fleet work the moment the phase begins, between protection's two-second ticks.
+  pauses fleet work the moment the phase begins, between protection's two-second ticks. If the program writes the
+  phase in different places (an error form, say), give `field` a list, such as
+  `["state.phase", "state.error.status"]`: the first path a line has decides, and a line with none changes nothing.
 - `~` is your home. On a system install the node's service account cannot read it: your **session helper** (the small
   helper that runs in your login) reads the file and passes on counts and phase states, never the file's contents.
 
@@ -63,7 +65,7 @@ truncation. A source can be:
 | Progress from a log | `path`, `log_regex` | a rate: regex matches per second |
 | Progress from a program you write | `exec` | a rate the program prints (run by the agent, never by a session helper) |
 | A phase from events | `jsonl`, `enter`, `exit`, `enter_soon`, `event_key` | on after an `enter` event, off after `exit` |
-| A phase from a field | `jsonl`, `event`, `field`, `on`, `soon` | on while the field holds one of the `on` values |
+| A phase from a field | `jsonl`, `event`, `field`, `on`, `soon` | on while the field holds one of the `on` values; `field` may be a list of paths, the first one a line has deciding |
 | A phase while a program runs | `on_exec = { match, tree }` | on while a matching process of yours runs |
 
 A rule with `immediate = true` pauses the fleet work its `during` block names the moment the phase begins, between

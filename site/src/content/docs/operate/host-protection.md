@@ -3,7 +3,7 @@ title: Host protection
 description: "Host protection keeps Oarbank fleet work from harming the people using a node: set its mode and protected-process rules, canary them and read what it did."
 type: how-to
 platforms: [macos, linux, windows]
-core: '2.12.1'
+core: '2.13.0'
 sidebar:
   order: 9
 ---
@@ -11,7 +11,7 @@ sidebar:
 Nodes are computers people use. Every few seconds, host protection decides how much fleet work a node may run without
 harming its owner's own work: it holds new jobs back, lowers or pauses fleet jobs, or evicts them, and it only ever
 touches processes the agent started itself, or processes you delegated to it. You set it; a module can never declare or
-loosen it. This page covers Oarbank 2.12.1.
+loosen it. This page covers Oarbank 2.13.0.
 
 ## Protection is three settings
 
