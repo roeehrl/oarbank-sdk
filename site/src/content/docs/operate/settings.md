@@ -3,7 +3,7 @@ title: Settings
 description: "Oarbank settings at fleet, group and node scope: node groups and labels, locks, bulk changes, canary then promote, campaign overrides and settings as code."
 type: how-to
 platforms: [macos, linux, windows]
-core: '2.12.1'
+core: '2.13.0'
 sidebar:
   order: 5
 ---
@@ -12,7 +12,7 @@ Every owner choice in Oarbank, from how much memory a node keeps for its user to
 a **setting**. There is one list of settings, one store of the values you set, and one rule that says, for every node,
 which value is in effect and where it comes from. The console and the `oarbank settings` command show the same thing.
 
-This page covers Oarbank 2.12.1. In 2.8 and earlier, policy and caps were stored per node (`oarbank node policy`,
+This page covers Oarbank 2.13.0. In 2.8 and earlier, policy and caps were stored per node (`oarbank node policy`,
 `oarbank node limits`); 2.9 converts them once, on upgrade, and those commands are gone
 ([Upgrading](/oarbank/operate/upgrading#settings-after-the-upgrade)).
 
@@ -70,10 +70,10 @@ oarbank settings schema                              # every key: type, unit, sc
 | When someone is using it | `user_present_slots`, `user_idle_s`, `screen_sharing_present`, `run_on_battery` |
 | Jobs | `threads_per_job`, `max_slots` (CPU slots for jobs: the node's CPU budget in cores, see below), `workloads` (assigned [workloads](/oarbank/operate/workloads) may run; on by default); advanced: `nice` (not applied by agents yet), `hard_limits` |
 | Caps (off by default) | `cpu_cores`, `mem_gb`, `jobs`, `schedule`, `enforce` (`soft` or `hard`); advanced: `vm_mem_gb`, `vm_cpus` (the container VM's size, applied from 2.11, and a module VM service's), `disk_gb` (the node's dataset cache: above it, the least recently used datasets no job holds or waits for go; enforced from 2.11), `staging_mbps` (the rate of dataset staging and result and checkpoint uploads, enforced from 2.10) |
-| Containers (2.11) | `containers` (`always`, the default; `on_demand`, recommended; `off`); advanced: `containers_idle_stop_s` (600) ([Containers on nodes](/oarbank/operate/containers#choose-when-a-node-runs-its-container-vm)) |
+| Containers (2.11) | `containers` (`on_demand`, the default since 2.13; `always`; `off`); advanced: `containers_idle_stop_s` (600) ([Containers on nodes](/oarbank/operate/containers#choose-when-a-node-runs-its-container-vm)) |
 | Module data | `module_retention_days` (from 2.11): how long a node keeps what a module left there after the module is turned off on it, 7 by default; `0` deletes it at once ([When a module leaves a node](/oarbank/operate/modules#when-a-module-leaves-a-node)) |
 | Protection | `protection.mode`, `protection.rules`, `protection.node` ([Host protection](/oarbank/operate/host-protection)), `delegated_processes` (off by default: [Delegated processes](/oarbank/operate/delegated-processes)) |
-| Network | `inbound_listeners` (assigned listeners may open; on by default); `open_network` (containers and host sessions of modules approved for open network may use it; on by default; 2.12, [Containers](/oarbank/operate/containers#open-network-for-containers)); `host_sessions` (modules assigned host sessions may run commands as a pooled account on a Mac; on by default, and nothing runs until you make a pool; off ends running sessions; 2.12, [Give a module host sessions](/oarbank/operate/host-session-pools)); advanced: `listener_port_range` (the internal ports listeners bind, default `41000-41999`). Fleet only: `listener_probe_endpoint` (an `https://` probe endpoint you run elsewhere), `listener_stun_server` (`host:port`; none by default) ([Make a node reachable](/oarbank/operate/make-a-node-reachable)) |
+| Network | `inbound_listeners` (assigned listeners may open; on by default); `open_network` (containers and host sessions of modules approved for open network may use it; on by default; 2.12, [Containers](/oarbank/operate/containers#open-network-for-containers)); `host_sessions` (modules assigned host sessions may run commands as a pooled account on a Mac; on by default, and nothing runs until you make a pool; off ends running sessions; 2.12, [Give a module host sessions](/oarbank/operate/host-session-pools)); `host_session_pools` (advanced; `declared`, the default, lets the owner declare a Mac's pools from the coordinator, `local` keeps its pools to the machine, where a managed policy may force it; 2.13, [Declare a pool from the coordinator](/oarbank/operate/host-session-pools#declare-a-pool-from-the-coordinator)); advanced: `listener_port_range` (the internal ports listeners bind, default `41000-41999`). Fleet only: `listener_probe_endpoint` (an `https://` probe endpoint you run elsewhere), `listener_stun_server` (`host:port`; none by default) ([Make a node reachable](/oarbank/operate/make-a-node-reachable)) |
 | Host tools | `tool.<id>.path` ([Host tools](/oarbank/operate/host-tools)) |
 | Fleet only | `ntfy.url`, `ntfy.click_base` (notifications), `console_listen` (where the console listens: `localhost`, `tailscale`, IP addresses, `all`), `console_https` (`off` or `tailscale`: https on the machine's MagicDNS name, for passkeys), `console_hosts` (extra console host names) ([Open the console from another device](/oarbank/operate/coordinator#open-the-console-from-another-device)), `replica_rate` (0 to 1), `new_node_state` and `new_node_modules` (what a machine you approve starts as: [Adding machines](/oarbank/operate/adding-machines#approve-a-waiting-machine)) |
 | Every module | `enabled`, `services.disabled`, `pipeline`, `replica_rate`, set with `--module <module>` ([Module settings](#module-settings)) |
@@ -264,7 +264,8 @@ battery, while the owner can still tighten caps from the console.
 | `cpu_cores`, `mem_gb`, `vm_mem_gb`, `disk_gb`, `staging_mbps` | number | lower |
 | `os_reserve_gb`, `user_reserve_gb`, `user_idle_s` | number | higher |
 | `enforce` | `soft` or `hard` | hard |
-| `containers` (2.11) | `always`, `on_demand` or `off` | off |
+| `containers` (2.11) | `on_demand`, `always` or `off` | off |
+| `host_session_pools` (2.13) | `declared` or `local` | local |
 
 Any other key (`job_mem_gb`, a schedule, protection) is refused and reported; protection has its own local file on the
 node ([Host protection](/oarbank/operate/host-protection#the-nodes-own-rules)).

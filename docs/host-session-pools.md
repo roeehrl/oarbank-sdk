@@ -5,9 +5,71 @@ as a dedicated local account from a pool you make on the Mac, outside the module
 can give a module. This page shows how to set it up, what it means and how to take it back. What a module may ask
 for is in the [sandbox specification](../spec/sandbox.md#host-sessions).
 
-## 1. Make a pool on the node
+## 1. Make a pool
 
-On the Mac, as an administrator, once (a system install of the node, Oarbank 2.12 or later):
+A pool is made one of two ways. Declare it from the coordinator (Oarbank 2.13 or later), or make it by hand on the Mac.
+
+### Declare a pool from the coordinator
+
+You declare each node's pools from the machine that runs your commands, and root on the Mac makes the accounts. It
+needs **signing mode** (release signing on, the default), because root on the Mac applies only a node statement signed
+by your owner key. A node whose agent is older than 2.13 ignores declared pools. The system install of the node and
+macOS are needed, as for any host session.
+
+```sh
+oarbank host-session pool set mac-mini-2 macos-ci --slots 2        # a node, or a group: every member
+oarbank host-session pool set mac-mini-2 macos-ci --slots 2 --modules ci,other --home-max-gb 80
+oarbank node sign mac-mini-2                                       # shows what it grants; asks at a terminal
+oarbank host-session pool list mac-mini-2                          # declared and actual slots, and the state
+```
+
+The console does the same on the node page's **Host sessions** card (Add pool, Resize, Remove, Release quarantine and
+Adopt). `--slots` is 1 to 8, `--modules` lets only those modules use the pool (any assigned module by default) and
+`--home-max-gb` bounds each account's home (50 GB by default). A group target changes every member or none.
+
+Nothing happens on the Mac until you sign. `oarbank node sign` shows the statement it signs, spells out each pool that
+will be made, resized or removed, and asks `[y/N]` at a terminal. `--yes` alone does not sign a change to
+host-session pools: confirm at a terminal, or run `oarbank node sign <node> --show` and pass the hash it prints
+with `--expect-sha256 <hex>` in a script. `--show` signs nothing.
+
+**Applying a pool change restarts the node's helper.** Every host session running on that node ends and its job
+is requeued. A pool that shrinks or is removed also kills and deletes the accounts of the slots it loses. Sign when
+that is acceptable.
+
+Each pool shows the slots you declared and the slots that exist, and a state:
+
+| State | Meaning |
+|---|---|
+| pending signature | the statement that declares it is not signed yet |
+| applying | signed; the node's root job has not reported it yet |
+| applied | the accounts exist at the declared size |
+| failed | root could not apply it; the error is on the card and in `oarbank host-session pool list` |
+| forbidden | the node keeps its pools local (see below), or the fleet does not sign |
+
+A job that waits for a pool that is declared but not there yet explains `HOST_SESSION_POOL_APPLYING` or
+`HOST_SESSION_POOL_FAILED` instead of `HOST_SESSION_POOL_MISSING`.
+
+Limits: 8 slots per pool and 4 pools per node. Root on the Mac checks them whatever the statement says.
+
+**A pool made by hand stays local** until you adopt it. `oarbank host-session pool adopt mac-mini-2 macos-ci` declares
+it at its current size, modules and home limit, and from then on the coordinator manages it; `pool set` on its name is
+refused before that, so a declaration never takes over accounts an administrator made. Removing an adopted pool
+deletes those accounts too.
+
+`oarbank host-session pool release mac-mini-2 macos-ci` asks root to clean the pool's quarantined slots now, instead
+of at the helper's next retry (within 5 minutes). It is signed like any other change.
+
+To keep a machine's pools local, set `host_session_pools = local` for it (Settings → Network, advanced; a machine's
+managed policy can force it, in the same `dev.codonic.oarbank.agent` profile as `host_sessions`). Its pools are then
+made only on the machine, and `pool set` for it is refused.
+
+Root pins the node's id at the first statement it applies and refuses a statement for any other id. `oarbank-node
+leave` clears the pin. After you re-join the Mac under a new node id, clear it with `sudo oarbank-node
+host-session-pool repin`.
+
+### Make a pool by hand on the Mac
+
+The local alternative, as an administrator on the Mac, once (a system install of the node, Oarbank 2.12 or later):
 
 ```sh
 sudo oarbank-node host-session-pool create macos-ci --slots 2     # the pool name the module asks for
@@ -15,11 +77,15 @@ oarbank-node host-session-pool create macos-ci --slots 2 --dry-run   # every com
 sudo oarbank-node host-session-pool list
 ```
 
-It creates one account per slot (`obhs-macos-ci-1`, `-2`): hidden, not an administrator, no password and no login
-shell, so nobody can log in as it, and no Secure Token, so it never unlocks FileVault. Each has its own home under
-/Users. It also installs a small root helper (a LaunchDaemon) that starts commands as those accounts for the node's
-agent and cleans them afterwards. Options: `--home-max-gb G` bounds each account's home (50 GB by default);
-`--modules ci,other` lets only these modules use the pool.
+Options: `--home-max-gb G` bounds each account's home (50 GB by default); `--modules ci,other` lets only these modules
+use the pool. A pool made this way is local: the coordinator shows it, and manages it only after `pool adopt`.
+
+### What a pool is
+
+Either way it is one account per slot (`obhs-macos-ci-1`, `-2`): hidden, not an administrator, no password and no
+login shell, so nobody can log in as it, and no Secure Token, so it never unlocks FileVault. Each has its own home
+under /Users. A small root helper (a LaunchDaemon) starts commands as those accounts for the node's agent and cleans
+them afterwards.
 
 Xcode's own first-run steps stay yours, once per Mac: `sudo xcodebuild -runFirstLaunch` and the licence.
 
@@ -29,7 +95,7 @@ Xcode's own first-run steps stay yours, once per Mac: `sudo xcodebuild -runFirst
    **HIGHEST TRUST** and names the pool and the network. `network = "open"` is a separate line, OPEN NETWORK.
 2. **Assign it to the node**: the node page's Host sessions card → Assign, or
    `oarbank host-session assign mac-mini-2 ci`. With release signing on, sign the node's statement
-   (`oarbank node sign mac-mini-2`) before the node applies it.
+   (`oarbank node sign mac-mini-2`: it shows what it grants and asks) before the node applies it.
 3. The node page shows the pool, its slots, the network modes the node proved and each assignment (applied or not).
    A job that cannot run says why: `HOST_SESSION_NOT_ASSIGNED`, `HOST_SESSION_POOL_MISSING`,
    `HOST_SESSION_NETWORK_UNENFORCED`, `HOST_SESSION_DISABLED`, `HOST_SESSION_UNSUPPORTED`, or `HOST_SESSION_BUSY` while
@@ -44,8 +110,10 @@ Xcode's own first-run steps stay yours, once per Mac: `sudo xcodebuild -runFirst
   or the `open_network` setting ends every open session and every container with open network; sessions with
   `none` or the allow list keep running.
 - **One module:** `oarbank host-session unassign mac-mini-2 ci`.
-- **The pool:** `sudo oarbank-node host-session-pool remove macos-ci` ends its sessions and deletes the accounts and
-  their homes.
+- **The pool:** for a declared pool, `oarbank host-session pool remove mac-mini-2 macos-ci` and sign; on the Mac,
+  `sudo oarbank-node host-session-pool remove macos-ci` for a pool made by hand (a declared one is refused there
+  unless `--force`, and made again by the next statement while it is declared). Either ends its sessions and deletes
+  the accounts and their homes.
 
 ## What a session can do, and what stops it
 

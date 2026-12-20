@@ -25,15 +25,16 @@ they have no container runtime. A node that lacks something is simply not offere
 
 ## Choose when a node runs its container VM
 
-From Oarbank 2.11 the `containers` setting decides, per node, group or fleet (Settings → **Containers**):
+From Oarbank 2.11 the `containers` setting decides, per node, group or fleet (Settings → **Containers**). The default was `always` until 2.12 and is `on_demand` from 2.13; a value you set yourself stays as it is:
 
 | Value | The runtime | Use it for |
 |---|---|---|
-| `always` (default) | starts when a release needs containers and stays up, as in 2.9 and 2.10 | nodes that run container work all day |
-| `on_demand` (recommended) | stays stopped until container work waits for this node; stops again after `containers_idle_stop_s` (600 s) without any | most nodes: a stopped VM holds no memory |
+| `always` | starts when a release needs containers and stays up, as in 2.9 and 2.10 | nodes that run container work all day |
+| `on_demand` (default since 2.13) | stays stopped until container work waits for this node; stops again after `containers_idle_stop_s` (600 s) without any | most nodes: a stopped VM holds no memory |
 | `off` | never starts; the node reports `disabled` and takes no container work | small machines that also run your memory-heavy programs |
 
 ```sh
+oarbank settings set containers always                       # keep the VM running, as before 2.13
 oarbank settings set containers on_demand                    # the whole fleet
 oarbank settings set containers off --node mini-03           # never on this Mac
 oarbank settings set containers_idle_stop_s 300 --node mini-01
@@ -55,7 +56,7 @@ like `always`.
 `vm_mem_gb` and `vm_cpus` (Settings → Caps, advanced) size the VM, within half the machine's memory and its
 processors; without them it is sized from the machine's memory as below. When you change them, the agent restarts the
 VM at the new size as soon as no container job runs on it. The node's container line shows both sizes until then, for
-example `containers = always · running · VM 4 GB, 6 CPUs (running at 8 GB, 6 CPUs: restarts at the new size when
+example `containers = on_demand · running · VM 4 GB, 6 CPUs (running at 8 GB, 6 CPUs: restarts at the new size when
 idle)`. The VM's memory decides how many container jobs the node runs at once (one per 2.5 GB above 1.5 GB), so
 `vm_mem_gb 2` keeps container work off a node whose runtime stays up.
 
