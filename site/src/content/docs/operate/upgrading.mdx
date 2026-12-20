@@ -3,7 +3,7 @@ title: Upgrading
 description: "Upgrade an Oarbank fleet to 2.13 on macOS, Linux and Windows from 2.11, 2.10, 2.9 or 2.8: what changes, the one-time coordinator move and removed commands."
 type: how-to
 platforms: [macos, linux, windows]
-core: '2.13.0'
+core: '2.13.1'
 sidebar:
   order: 18
 ---
@@ -11,7 +11,7 @@ sidebar:
 import { Aside, TabItem, Tabs } from '@astrojs/starlight/components';
 
 Upgrade the **coordinator first**, then the nodes. Running jobs keep running through the upgrade, and nodes reconnect by
-themselves. The downloads are on the [2.13.0 release page](https://github.com/roeehrl/oarbank/releases/tag/v2.13.0);
+themselves. The downloads are on the [2.13.1 release page](https://github.com/roeehrl/oarbank/releases/tag/v2.13.1);
 check each file against its `SHA256SUMS-…` file there ([Get started](/oarbank/get-started#download)).
 
 - **From 2.12:** read [From 2.12 to 2.13](#from-212-to-213). The coordinator updates the fleet itself.
@@ -19,10 +19,10 @@ check each file against its `SHA256SUMS-…` file there ([Get started](/oarbank/
   is approved for it, then the 2.13 section. The coordinator updates the fleet itself.
 - **From 2.10:** read [From 2.10 to 2.11](#from-210-to-211) and then the 2.12 section. The coordinator updates the
   fleet itself.
-- **From 2.9:** install 2.13.0 as [From 2.9 to 2.10](#from-29-to-210) says, then read the 2.11 and 2.12 sections for
+- **From 2.9:** install 2.13.1 as [From 2.9 to 2.10](#from-29-to-210) says, then read the 2.11 and 2.12 sections for
   what is new.
-- **From 2.8:** install 2.13.0 directly. Its packages make the same one-time move of the coordinator as 2.9.0 did, so
-  follow [From 2.8 to 2.9](#from-28-to-29) with the 2.13.0 files, then read the 2.10, 2.11 and 2.12 sections for what
+- **From 2.8:** install 2.13.1 directly. Its packages make the same one-time move of the coordinator as 2.9.0 did, so
+  follow [From 2.8 to 2.9](#from-28-to-29) with the 2.13.1 files, then read the 2.10, 2.11 and 2.12 sections for what
   is new.
 
 ## From 2.12 to 2.13
@@ -31,9 +31,34 @@ Oarbank 2.13 lets you declare a Mac's host-session pools from the coordinator, m
 signs before it signs, and changes the default of `containers`. Module SDK stays 1.9.0. Update the coordinator and the
 agents together: a 2.12 agent ignores declared pools.
 
+### 2.13.1
+
+2.13.1 fixes three things and needs no action on a fleet whose machines never changed coordinator:
+
+- **`oarbank-node leave` clears root's update trust.** The trust (the owner keys fleet updates and declared host-session
+  pools are verified against) was kept when a machine left one coordinator and joined another, so root refused the new
+  fleet's pool statements (`HOST_SESSION_POOLS_BAD_SIGNATURE`) and would have refused its signed releases. Now a
+  system-scope `leave` run as root or an administrator clears it once the node is removed, and `join --force` to another
+  coordinator does the same.
+- **A trust pinned to another fleet is named.** The refusals of the pools job, the update runner, `oarbank-node join`
+  and `update-trust --from-agent` name both fleets and the repair. New: `sudo oarbank-launcher update-trust --show
+  [--json]` prints the pinned trust beside the agent's fleet and exits 1 on a mismatch, and `sudo oarbank-node doctor`
+  has an `update` row that fails on one.
+- **`oarbank module ready` counts a module's host-session pool.** It looked for the core pool `host_session`, so every
+  node read "no host_session pool"; it now looks for the module's own pool and, where it is missing, names it and the
+  commands that declare and assign it.
+
+**If you already moved machines between coordinators** on 2.13.0 or earlier, repair each once. Either pin the new
+fleet's keys, which keeps the node's identity: `sudo /Library/Oarbank/bin/oarbank-launcher update-trust --keys K1,K2
+--fleet <fleet id> --owner-version N` on macOS (`sudo oarbank-launcher update-trust ...` on Linux, `oarbank-node
+update-trust ...` in an elevated prompt on Windows), with the keys and version `oarbank owner show` prints for the new
+coordinator and the fleet id `update-trust --show` names for the agent. Or, once on 2.13.1, run `sudo oarbank-node
+leave` and join again with a new code. `update-trust --show` (as root; on macOS by the full path above) says whether a
+machine needs it.
+
 ### Update
 
-Update the fleet from the coordinator, as for any release: fetch (or import) 2.13.0, sign it in signing mode, and start
+Update the fleet from the coordinator, as for any release: fetch (or import) 2.13.1, sign it in signing mode, and start
 the rollout ([Update the fleet](/oarbank/operate/update-and-remove#update-the-fleet)).
 
 ### What behaves differently after the upgrade
@@ -77,11 +102,11 @@ on purpose: read the first item before you update.
   runner calls `broker.run(..., network=True)` needs the new grant. Ask its author for a version that declares it and
   needs core 2.12 (`requires.core = ">=2.12"`); install and approve that version after the update. Until then those
   container runs fail with `network_not_granted`; everything else the module does keeps working.
-- **Macs on a signed 2.10 or 2.11 package: install 2.13.0 by hand once.** From 2.12 the macOS packages are signed by
+- **Macs on a signed 2.10 or 2.11 package: install 2.13.1 by hand once.** From 2.12 the macOS packages are signed by
   Codonic Dev LLC (team `J9WSQUD2PU`) instead of BlueGuru LLC (`MKNM96EU7J`). A Mac node or coordinator on a signed
-  2.10 or 2.11 package accepts package updates only from the old team, so the fleet update refuses 2.13.0 there as
-  "wrong signer". Install the 2.13.0 package on each such Mac once (`sudo installer -pkg
-  oarbank-agent-2.13.0-macos-arm64.pkg -target /`, or the coordinator package; an MDM can push it unchanged). Later
+  2.10 or 2.11 package accepts package updates only from the old team, so the fleet update refuses 2.13.1 there as
+  "wrong signer". Install the 2.13.1 package on each such Mac once (`sudo installer -pkg
+  oarbank-agent-2.13.1-macos-arm64.pkg -target /`, or the coordinator package; an MDM can push it unchanged). Later
   updates go through the fleet as usual. Linux and Windows machines are not affected.
 - **Approve open network only for modules you trust that much.** The approval shows **OPEN NETWORK**, and the Modules
   page marks the version **full trust**: its containers reach your local network and, on a Mac, the Mac's own local
@@ -89,7 +114,7 @@ on purpose: read the first item before you update.
 
 ### Update
 
-Update the fleet from the coordinator, as for any release: fetch (or import) 2.13.0, sign it in signing mode, and start
+Update the fleet from the coordinator, as for any release: fetch (or import) 2.13.1, sign it in signing mode, and start
 the rollout ([Update the fleet](/oarbank/operate/update-and-remove#update-the-fleet)), after the one-time install by
 hand on Macs that run a signed 2.10 or 2.11 package (above). Run-to-completion stages and
 host sessions need the 2.12 agent on the node, not only a 2.12 coordinator.
@@ -128,8 +153,8 @@ behaviour, except where the list below says otherwise.
 ### Before you start
 
 Nodes that joined with 2.10.3 or 2.10.4 after their package was installed may have no update trust pinned:
-`oarbank update plan 2.13.0` says "no update trust is pinned" for them, and the fleet update does not install their
-package until it is pinned. Run the command the plan shows once on each, or install the 2.13.0 node package on it by
+`oarbank update plan 2.13.1` says "no update trust is pinned" for them, and the fleet update does not install their
+package until it is pinned. Run the command the plan shows once on each, or install the 2.13.1 node package on it by
 hand:
 
 | Platform | Command |
@@ -142,9 +167,9 @@ From 2.11 a node that joins pins its update trust itself.
 
 ### Update
 
-Update the fleet from the coordinator, as for any release: fetch (or import) 2.13.0, sign it in signing mode, and start
+Update the fleet from the coordinator, as for any release: fetch (or import) 2.13.1, sign it in signing mode, and start
 the rollout ([Update the fleet](/oarbank/operate/update-and-remove#update-the-fleet)). The coordinator updates itself
-first, then the nodes' packages. To update by hand instead, install the 2.13.0 coordinator package over the 2.10 one
+first, then the nodes' packages. To update by hand instead, install the 2.13.1 coordinator package over the 2.10 one
 ([Update the coordinator by hand](/oarbank/operate/update-and-remove#update-the-coordinator-by-hand)), then each node's.
 
 ### What behaves differently after the upgrade
@@ -193,14 +218,14 @@ create one, delegation is off by default, and `gpu_jobs = "certified"` is opt-in
 
 ### Upgrade the coordinator from 2.9
 
-Run the 2.13.0 installer over the 2.9 one, as for any update
+Run the 2.13.1 installer over the 2.9 one, as for any update
 ([Updating and removing](/oarbank/operate/update-and-remove#update-the-coordinator-by-hand)):
 
-- **macOS:** double-click `oarbank-coordinator-2.13.0-macos-arm64.pkg`. It writes the system services again and
+- **macOS:** double-click `oarbank-coordinator-2.13.1-macos-arm64.pkg`. It writes the system services again and
   restarts them on the new build.
-- **Linux:** `sudo apt install ./oarbank-coordinator-2.13.0-linux-amd64.deb` (Fedora, RHEL:
-  `sudo dnf install ./oarbank-coordinator-2.13.0-linux-amd64.rpm`).
-- **Windows:** run `oarbank-coordinator-2.13.0-windows-x64.msi` (or `-arm64`).
+- **Linux:** `sudo apt install ./oarbank-coordinator-2.13.1-linux-amd64.deb` (Fedora, RHEL:
+  `sudo dnf install ./oarbank-coordinator-2.13.1-linux-amd64.rpm`).
+- **Windows:** run `oarbank-coordinator-2.13.1-windows-x64.msi` (or `-arm64`).
 
 Check with `oarbank coordinator status` and `oarbank verify`. The console gains a **Sites** page, a **Network** card and
 a **Workloads** card on each node page, a **Workloads** tab on each module that declares workloads, and a
@@ -208,7 +233,7 @@ a **Workloads** card on each node page, a **Workloads** tab on each module that 
 
 ### Upgrade the nodes from 2.9
 
-Install the 2.13.0 node package on each node once, over the old one. This is the last time: the package brings the
+Install the 2.13.1 node package on each node once, over the old one. This is the last time: the package brings the
 node's update runner and pins the owner keys the node trusts for it, and from 2.10 the coordinator updates whole
 packages itself ([Update the fleet](/oarbank/operate/update-and-remove#update-the-fleet)).
 
@@ -217,7 +242,7 @@ To get a 2.10 or later agent onto nodes before you can reach them, upload, sign,
 and fleet updates, still wait for the package:
 
 ```sh
-oarbank agent upload oarbank-agent-2.13.0-linux-amd64
+oarbank agent upload oarbank-agent-2.13.1-linux-amd64
 oarbank agent sign <build>                      # from 2.13: shows the binary's sha256 and asks
 oarbank agent canary <build> --node <node>
 oarbank agent promote <build>
@@ -264,7 +289,7 @@ The how-tos: [Accept connections from the internet](/oarbank/build/inbound-liste
 ## From 2.8 to 2.9
 
 <Aside type="note">
-  This section describes the 2.9.0 files. From 2.8, use the 2.13.0 files with the same names: the 2.10 packages make
+  This section describes the 2.9.0 files. From 2.8, use the 2.13.1 files with the same names: the 2.10 packages make
   the same move.
 </Aside>
 

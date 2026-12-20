@@ -101,6 +101,25 @@ Xcode's own first-run steps stay yours, once per Mac: `sudo xcodebuild -runFirst
    `HOST_SESSION_NETWORK_UNENFORCED`, `HOST_SESSION_DISABLED`, `HOST_SESSION_UNSUPPORTED`, or `HOST_SESSION_BUSY` while
    every slot is in use.
 
+### A declared pool is refused with a fleet mismatch
+
+A declared pool that stays failed with `HOST_SESSION_POOLS_BAD_SIGNATURE` or `HOST_SESSION_POOLS_WRONG_FLEET` naming
+two fleets means root's update trust on the Mac is pinned to another coordinator's owner keys, usually because the Mac
+was moved between coordinators on 2.13.0 or earlier (`oarbank-node leave` did not clear that trust before 2.13.1).
+Check on the Mac:
+
+```sh
+sudo /Library/Oarbank/bin/oarbank-launcher update-trust --show
+```
+
+It prints the pinned trust beside the agent's fleet and exits 1 on a mismatch; the `update` row of
+`sudo oarbank-node doctor` fails on one too. Repair it once, either by pinning the new fleet's keys
+(`sudo /Library/Oarbank/bin/oarbank-launcher update-trust --keys K1,K2 --fleet <fleet id> --owner-version N`, with the
+keys and version `oarbank owner show` prints on the new coordinator), which keeps the node's identity, or by
+`sudo oarbank-node leave` on 2.13.1 and joining again with a new code. From 2.13.1 `leave`, and `join --force` to
+another coordinator, clear the trust, so a Mac moved later needs nothing
+([Upgrading](/oarbank/operate/upgrading#2131)).
+
 ## 3. Take it back
 
 - **Kill switch:** the `host_sessions` setting (Settings → Network) off for the fleet or one node ends every session.
