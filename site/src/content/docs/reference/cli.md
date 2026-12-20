@@ -3,13 +3,13 @@ title: Command-line reference
 description: "Oarbank command-line reference: every command an operator or module author runs, what it does and where it is installed on macOS, Linux and Windows."
 type: reference
 platforms: [macos, linux, windows]
-core: '2.13.0'
+core: '2.13.1'
 sidebar:
   order: 1
 ---
 
 Oarbank has six commands. Every one prints its full usage with `--help`, and `oarbank <command> --help` shows a
-command's own arguments. This page lists them as of Oarbank 2.13.0 and module SDK 1.9.0.
+command's own arguments. This page lists them as of Oarbank 2.13.1 and module SDK 1.9.0.
 
 | Command | Runs on | What it is |
 |---|---|---|
@@ -245,15 +245,15 @@ administrator and never creates a second fleet over an existing one.
 | `oarbank-node join` | Join this machine: prompts for the code (hidden), or `--code-stdin`, `--code-file PATH`; `--coordinator URL` joins by address with a device code. Checks first, then waits until joined (`--no-wait`, `--wait SECONDS`). macOS: `--scope system` (the default with `sudo`) or `personal`. Also `--name`, `--containers` (Windows), `--json`, `--force` |
 | `oarbank-node check` | The same checks without joining: the code's format and expiry, DNS, the port, the coordinator's identity and certificate authority, the clock |
 | `oarbank-node status [--json] [--follow]` | Where the node is: not joined, waiting for approval, connected, or why joining failed |
-| `oarbank-node leave` | Forget the coordinator: the node's key, certificate, caches and logs go; on a Mac it also clears the node id root pinned for declared host-session pools |
-| `oarbank-node doctor [--json]` | Status, the checks against the node's coordinator, the container runtime and, from 2.12, the host-session pools |
+| `oarbank-node leave` | Forget the coordinator: the node's key, certificate, caches and logs go; on a Mac it also clears the node id root pinned for declared host-session pools; from 2.13.1, run as root or an administrator at system scope, it also clears root's update trust, so the next join pins the new fleet's keys |
+| `oarbank-node doctor [--json]` | Status, the checks against the node's coordinator, the container runtime and, from 2.12, the host-session pools; from 2.13.1 an `update` row that fails when root's update trust is pinned to another fleet |
 | `sudo oarbank-node host-session-pool create <pool> --slots N [--home-max-gb G] [--modules m1,m2] [--dry-run]` | macOS, 2.12: make a pool of N hidden, non-admin accounts for host sessions and install the root helper with the first pool ([Give a module host sessions](/oarbank/operate/host-session-pools)) |
 | `sudo oarbank-node host-session-pool repin` | macOS, 2.13: forget the node id root pinned for declared pools, after the Mac re-joined under a new id |
 | `sudo oarbank-node host-session-pool list [--json]`, `sudo oarbank-node host-session-pool remove <pool> [--dry-run]` | The node's pools, and remove one with its accounts |
 | `oarbank-agent policy` | The managed policy in force, as JSON; a join code shows as `(set)` |
 | `oarbank-agent tools detect` | Detect the node's host tools now and print what was found (run as the agent's account) |
 | `oarbank-launcher --version` | The launcher's version (the agent itself updates through the coordinator: see `oarbank agent list`) |
-| `oarbank-launcher update-run`, `update-trust` | The node's root update runner, started by its launchd job, systemd path unit or the Windows helper; `sudo oarbank-launcher update-trust --from-agent` pins update trust on a node that joined after its package was installed |
+| `oarbank-launcher update-run`, `update-trust` | The node's root update runner, started by its launchd job, systemd path unit or the Windows helper; `sudo oarbank-launcher update-trust --from-agent` pins update trust on a node that joined after its package was installed; `update-trust --show [--json]` (2.13.1, as root; on macOS `sudo /Library/Oarbank/bin/oarbank-launcher update-trust --show`) prints the pinned trust beside the agent's fleet and exits 1 when they differ; `--keys K1,K2 [--fleet F] [--owner-version N]` pins given keys, `--unsigned` pins none |
 | `oarbank-agent discover` | Coordinators announcing themselves on the local network, and whether macOS Local Network privacy blocks it |
 | `oarbank-agent gpu-apis` | The GPU APIs this node provides and why any is missing (Linux: `sudo -u oarbank /usr/lib/oarbank/oarbank-agent gpu-apis`) |
 | `oarbank-agent containers doctor [--probe] [--gpu]` | The node's container runtime: its state, each missing piece with its fix (exit 3 while something is missing); `--probe` runs real containers. On macOS run it as the agent's account ([Containers on nodes](/oarbank/operate/containers)) |
