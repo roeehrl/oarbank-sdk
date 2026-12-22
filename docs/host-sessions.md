@@ -30,9 +30,13 @@ requires = { resources = { cpu = 4, mem_gb = 8 }, pools = { host_session = 1 } }
 - `network` is what the session's own processes may reach: `none` (the default), `allowlist` (your `sandbox.net.allow`
   hosts through the agent's proxy, so set `net.mode = "egress-allowlist"`), or `open` (any address but loopback and
   link-local: the open network grant, approved separately, the same one containers use). The node's packet filter
-  enforces it per account; a node that cannot is not given the job. When the owner turns open network off, an open
+  enforces it per account, and a node offers a mode only after proving it on a free slot's account; a node that cannot
+  is not given the job. In every mode, loopback and link-local addresses are unreachable from a session (in `open` too). When the owner turns open network off, an open
   session ends and its command answers `network_disabled`.
-- A stage that reserves `host_session` holds one slot for its whole attempt. A job waits (`HOST_SESSION_BUSY`) while
+- The session's command starts in the job's work directory and reaches it, and any data directory the job shares, by
+  path.
+- A stage that reserves `host_session` holds one slot for its whole attempt. Its CPU time counts the processes that have
+  exited as well as the live ones, so a job that keeps working keeps its lease. A job waits (`HOST_SESSION_BUSY`) while
   every slot of the pool is in use. Other stages, goldens included, need no session.
 
 ## 2. Run commands from the runner
