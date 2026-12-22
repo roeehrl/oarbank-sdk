@@ -29,7 +29,7 @@ export const PRODUCT = {
  * The current release the docs describe. llms.txt states it for agents, and
  * check-dist fails the build when the home page names a different release.
  */
-export const RELEASE = { core: '2.13.11', sdk: '1.9.0' };
+export const RELEASE = { core: '2.13.12', sdk: '1.9.0' };
 
 export const PUBLISHER = { name: 'Codonic', url: 'https://codonic.dev' };
 
