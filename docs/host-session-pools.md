@@ -144,6 +144,25 @@ another coordinator, clear the trust, so a Mac moved later needs nothing
 | After the job | every process of the account is killed, the home and temporary directories are wiped, shared files are given back to the agent, and the slot is free again. Where the account cannot remove something its system daemons left (after git over HTTPS, an Xcode build), root removes it; macOS refuses to remove a few directories even for root, and such a directory may stay once it holds nothing. Anything else that stays quarantines the slot (shown on the node page), and a quarantined slot is retried every 5 minutes |
 | Under protection | its processes are the job's: paused, lowered and counted with it |
 
+### Let the cleanup reach guarded directories
+
+On macOS, an Xcode build can leave something in a directory of the slot account that macOS lets no program without Full
+Disk Access read, root's included, and the slot is then quarantined. From 2.13.11 a program of its own,
+`/Library/Oarbank/bin/oarbank-hostsession-wipe`, empties exactly what the cleanup was refused, if you give it that access.
+With an MDM, push a privacy preferences policy control (PPPC) profile: payload `com.apple.TCC.configuration-profile-policy`,
+with one `SystemPolicyAllFiles` entry:
+
+| Key | Value |
+|---|---|
+| `Identifier` | `/Library/Oarbank/bin/oarbank-hostsession-wipe` |
+| `IdentifierType` | `path` |
+| `Authorization` | `Allow` |
+| `CodeRequirement` | `identifier "dev.codonic.oarbank-hostsession-wipe" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = J9WSQUD2PU` |
+
+macOS accepts this payload only from an MDM. Only that program gets the access: it runs only as root and only on a slot
+account's own directories, and the helper, the agent and the sessions do not hold or inherit it. Without the grant the
+cleanup works as before, and a slot it cannot clean is quarantined.
+
 A host session is a real user account on your Mac. A flaw in macOS that lets any user become an administrator would let
 a module do the same, which is why it is the highest trust: give it only to modules you would let run code as a user of
 that Mac.
