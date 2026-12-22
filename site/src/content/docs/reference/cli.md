@@ -3,13 +3,13 @@ title: Command-line reference
 description: "Oarbank command-line reference: every command an operator or module author runs, what it does and where it is installed on macOS, Linux and Windows."
 type: reference
 platforms: [macos, linux, windows]
-core: '2.13.9'
+core: '2.13.10'
 sidebar:
   order: 1
 ---
 
 Oarbank has six commands. Every one prints its full usage with `--help`, and `oarbank <command> --help` shows a
-command's own arguments. This page lists them as of Oarbank 2.13.9 and module SDK 1.9.0.
+command's own arguments. This page lists them as of Oarbank 2.13.10 and module SDK 1.9.0.
 
 | Command | Runs on | What it is |
 |---|---|---|

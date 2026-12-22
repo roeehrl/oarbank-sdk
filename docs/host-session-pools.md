@@ -140,7 +140,7 @@ another coordinator, clear the trust, so a Mac moved later needs nothing
 |---|---|
 | Reads and writes | the job's work directory (never its secrets), the data paths the job shares, its own home, and what any local account may read |
 | Cannot | read other accounts' homes or the agent's state, act as an administrator, log in, or outlive its job |
-| Network | per account in the packet filter, as approved (`none`, the module's allow list, or open); never your loopback services or link-local; the node proves the filter at start, on a free slot's account, and refuses a mode it cannot enforce. ICMP and a VM's own NAT traffic are not filtered |
+| Network | per account in the packet filter, as approved (`none`, the module's allow list, or open); never your loopback services or link-local, except that in open mode loopback's ephemeral ports (49152–65535) pass, so a service of yours listening on one is reachable (2.13.10); the node proves the filter at start, on a free slot's account, and refuses a mode it cannot enforce. ICMP and a VM's own NAT traffic are not filtered |
 | After the job | every process of the account is killed, the home and temporary directories are wiped, shared files are given back to the agent, and the slot is free again. Where the account cannot remove something its system daemons left (after git over HTTPS, an Xcode build), root removes it; macOS refuses to remove a few directories even for root, and such a directory may stay once it holds nothing. Anything else that stays quarantines the slot (shown on the node page), and a quarantined slot is retried every 5 minutes |
 | Under protection | its processes are the job's: paused, lowered and counted with it |
 
