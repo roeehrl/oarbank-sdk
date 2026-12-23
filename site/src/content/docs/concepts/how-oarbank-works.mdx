@@ -113,7 +113,10 @@ a module's pinned datasets, and stages that compare nothing and need no capabili
 ([Running modules](/oarbank/operate/modules#which-stages-run-before-certification)).
 
 Certification is per node and per module version. A new module version re-certifies that module on the nodes that
-get it and nothing else; a node also re-certifies after its platform or OS version changes, and periodically. A
+get it and nothing else; a node also re-certifies after its platform or OS version changes. Every six hours it runs
+the golden jobs again: a check that passes on the same release, module digest, platform, OS version and container
+setting confirms the certification, and running jobs go on. A failed check, a failed doctor, a new release and a manual
+re-certification end or replace it. A
 golden mismatch revokes the module on that node and raises an alert. A node whose results disagree with the accepted
 result from other nodes is quarantined.
 
