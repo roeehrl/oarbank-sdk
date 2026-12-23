@@ -80,6 +80,15 @@ export const PAGES = [
     order: 12,
   },
   {
+    src: 'docs/macos-guests.md',
+    dest: 'build/macos-guests.md',
+    type: 'how-to',
+    description:
+      'Run Mac app and UI tests from an Oarbank module in a fresh macOS virtual machine: ask for a guest image, build once, test in the guest, collect results.',
+    platforms: ['macos'],
+    order: 13,
+  },
+  {
     src: 'docs/networked-containers.md',
     dest: 'build/networked-containers.md',
     type: 'how-to',

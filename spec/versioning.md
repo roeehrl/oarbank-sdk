@@ -36,7 +36,8 @@ does (a `node` key, a required key, a campaign override) of SDK 1.6 need `requir
 `workload.report` capability and `coordinator.workload_effects`) of SDK 1.7 need `requires.core >= 2.10`, and the
 cleanup stage (`stages[].cleanup`) of SDK 1.8 needs `requires.core >= 2.11`, and open network grants
 (`sandbox.net.open`) and run-to-completion stages (`stages[].run_to_completion`, `stages[].exclusive`) of SDK 1.9
-need `requires.core >= 2.12`
+need `requires.core >= 2.12`, and macOS guests (`sandbox.host_session.guests`, `sandbox.host_session.guest_only` and a
+stage reserving the `macos_guest` pool) of SDK 1.10 need `requires.core >= 2.14`
 ([manifest.md](manifest.md#cross-field-rules), rule 12). For
 later features, `requires.features` is a must-understand list: a reader refuses a manifest that lists a feature it
 does not know. Module protocol additions are optional fields plus host capability names

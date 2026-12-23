@@ -4,6 +4,37 @@ What changed in each oarbank-sdk release, for module authors. The core's changel
 [roeehrl/oarbank](https://github.com/roeehrl/oarbank/blob/main/CHANGELOG.md). Contract rules:
 [spec/versioning.md](spec/versioning.md).
 
+## 1.10.0 (2026-12-23)
+
+For Oarbank core 2.14.0. Everything is additive within manifest 1 and module protocol 1; the new keys need
+`requires.core >= 2.14`. A 1.9 manifest is a valid 1.10 manifest, and a module that uses no guest keeps its
+`requires.core` lower bound and its approval.
+
+### New
+
+- **macOS guests** ([spec/sandbox.md](spec/sandbox.md#macos-guests), manifest rule 28,
+  [docs/macos-guests.md](docs/macos-guests.md)). A command of a host session can run in a fresh macOS virtual machine
+  with a graphical session, for what a host session cannot do: Mac tests hosted by an app, and UI tests. A module names
+  the images it may use, `host_session = { pool, network, guests = ["xcode"] }`; a stage reserves
+  `macos_guest = 1` beside `host_session = 1` and is `run_to_completion`; a command picks one with
+  `broker.host_session_run(argv, guest="xcode")`. `$OARBANK_WORK` there is a copy of the work directory,
+  made the same as the host's before each command, from which nothing comes back; the command starts in
+  `$OARBANK_SCRATCH`, and what it leaves in `$OARBANK_OUT` comes back in `guest-out/`. An attempt has one guest. With
+  `guest_only = true` nothing runs on the owner's account.
+- **`SessionResult.guest`, `.out` and `.out_refused`**: the image a command ran on, the files copied from the guest and
+  what was not copied. New refusals: `guest_not_granted`, `guest_required`, `guest_image_missing`,
+  `guest_unavailable`. `broker.status()["host_session"]` has `guests` and `guest_only`.
+- **The conformance kit plays guests** on macOS, without a virtual machine, and `host_session_specs` take `guest` and
+  `expect.out`. `oarbank_sdk.hostsession_ref.RefBroker(work, data, guests=[…], guest_slot=True)` does the same in your
+  own tests.
+- **`oarbank-sdk check` warns** about guest images no stage can use, a `guest_only` stage that reserves no guest, and a
+  guest stage with less than 6 GB of memory.
+
+### Changed
+
+- `broker.host_session_run`'s `cwd` defaults to `None` instead of `"."` and is then left out of the request: a command
+  on the account starts in the work directory, as before, and one in a guest in `$OARBANK_SCRATCH`.
+
 ## 1.9.0 (2026-12-11)
 
 For Oarbank core 2.12.0. Everything is additive within manifest 1 and module protocol 1; the new keys need

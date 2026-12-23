@@ -91,7 +91,7 @@ key = "keys/tasks.pub"
 | `containers` | The job's broker endpoint, for these digest-pinned images only. A stage that runs containers reserves the agent-provided `containers` pool. |
 | `container_sets` | The job's broker endpoint, for digest-pinned images under a registry and repository prefix that carry a cosign signature by a pinned key (or that a signed index lists), when the job lists them ([Image sets](#image-sets)). |
 | `exec_writable = true` | Runners may execute files they wrote into the data or work directory, such as downloaded tools. Windows cannot enforce `false` without application control, so nodes report it as `unavailable` there. |
-| `host_session` | `{pool, network}`: the job's broker runs commands as a pooled local account of the node, **outside the sandbox** ([Host sessions](#host-sessions)). The **highest-trust** grant: approved by digest, assigned to nodes by the owner. A stage that uses it reserves the core pool `host_session`. Core 2.12, macOS. |
+| `host_session` | `{pool, network, guests, guest_only}`: the job's broker runs commands as a pooled local account of the node, **outside the sandbox** ([Host sessions](#host-sessions)). The **highest-trust** grant: approved by digest, assigned to nodes by the owner. A stage that uses it reserves the core pool `host_session`. Core 2.12, macOS. With `guests` (core 2.14), commands may run in a fresh macOS virtual machine instead, and with `guest_only` only there ([macOS guests](#macos-guests)). |
 | `folders` | Runners only. Each id is a folder the operator maps to a path **per node** in the folder registry ([Folders](#folders)); the runner finds the granted ones in `OARBANK_FOLDERS_FILE`. `access = "read"`: read files and listings, never write or execute. `access = "write"`: an outbox: create files and directories and write them, never read, list, rename or delete anything there. |
 
 **Network rules, whatever the mode:**
@@ -355,18 +355,83 @@ requires.pools = { host_session = 1 }
 - **Protection.** The session's processes are the job's: paused, resumed and lowered with it, their memory counted. A
   run-to-completion stage's session is never paused or lowered: protection releases the job instead, and the session
   ends with it.
-- **GUI.** Simulator windows, UI tests and screen capture need a logged-in (Aqua) session: only a pool whose single
-  account the owner set to log in automatically has one.
+- **GUI.** Tests hosted by a Mac app and UI tests need a graphical login, which a host session does not have: they run
+  in a [macOS guest](#macos-guests).
 
 | Request | Fields | Answer |
 |---|---|---|
 | `host_session.run` | `argv[]`, `cwd` (a PortablePath in the work directory, default `.`), `env{}`, `timeout_s` (default 3600), `stdin?` (a string), `share?` (`data:<path>` entries), `stream?` | `{ok, exit_code, signal, timed_out, pid, account, duration_s, stdout_path, stderr_path, stdout_tail, stderr_tail, shared{}}`; with `stream: true`, `{"event": "started", "pid", "account"}` and `{"event": "output", "stream", "text"}` lines come first |
 | `status` | | adds `host_session: {available, pool, accounts, free, network, account?, reason?}` |
-| any refusal | | `host_session_not_granted`, `host_session_unsupported` (not macOS, or not a system install), `host_session_unavailable`, `network_disabled` (an open session the owner switched off), `bad_request`, `bad_cwd`, `bad_share`, `cancelled` |
+| any refusal | | `host_session_not_granted`, `host_session_unsupported` (not macOS, or not a system install), `host_session_unavailable`, `network_disabled` (an open session the owner switched off), `bad_request`, `bad_cwd`, `bad_share`, `cancelled`; with guests also those [below](#macos-guests) |
 
 A command that runs out of time is `ok` with `timed_out: true` and `exit_code: null`: the session's processes were
 killed, and the slot stays the job's. Runs of one job are serialized. The environment is what `env` names plus the
 session's `HOME`, `USER`, `LOGNAME`, `TMPDIR`, `PATH` and `LANG`. Use `oarbank_sdk.broker.host_session_run`.
+
+### macOS guests
+
+From core 2.14 a command of a host session may run in a fresh macOS virtual machine on the same Mac, in its graphical
+session, instead of on the slot's account. The module names the images it may use, and each command picks one:
+
+```toml
+[sandbox]
+host_session = { pool = "macos-ci", network = "allowlist", guests = ["xcode"], guest_only = false }
+
+[[stages]]
+name = "macos"
+run_to_completion = true
+requires.pools = { host_session = 1, macos_guest = 1 }
+```
+
+- **Images** are built by the owner on the Mac that uses them (`sudo oarbank-node macos-guest build <name>`), from
+  Apple's restore image and that Mac's Xcode. A module names them and never brings one. A job of a stage that reserves
+  `macos_guest` is placed only on a node that has every image the module's version names; otherwise explain says
+  `MACOS_GUEST_IMAGE_MISSING`.
+- **Limits.** A node with an image offers two `macos_guest` tokens, as macOS runs at most two macOS guests at once. The
+  stage's `mem_gb` holds the guest's memory and 2 GB for what runs it, and its `cpu` is the guest's. A guest cannot be
+  paused, so its stage is [run-to-completion](manifest.md#run-to-completion-stages). Apple silicon and macOS 27 or later.
+- **Lifetime.** The first command with `guest` clones the image and starts it; the guest stays for the attempt, so
+  commands build on each other, and it is deleted with the slot's home when the attempt ends. Nothing of it is kept. An
+  attempt has one guest, of one image: a command that names another image than the first one is refused
+  (`guest_unavailable`), and a guest that ended is not started again. A command in the guest that runs out of time is
+  ended and the guest stays. A command on the account that runs out of time ends every process of the session, the guest
+  included, so a later command with `guest` is refused (`guest_unavailable`).
+- **`guest_only`** gives up commands on the account: the agent refuses a run without `guest`, and the approval says
+  "in fresh macOS virtual machines only".
+- **Files.** `$OARBANK_WORK` is a copy of the work directory on the guest's own disk, made the same as the host's before
+  each command: contents, permission bits, modification times, links as links, code signatures. A command may write in
+  it; nothing comes back from there, and the next command finds the host's state again. Never copied: `.grants/`,
+  `broker/`, `guest-out/` and `.guest-*` at its top, sockets, pipes and devices, and what the session's account cannot
+  read, which is named on the command's standard error. The copy counts against the pool's `home_max_gb`; the time it
+  takes does not count against `timeout_s`.
+  A command starts in `$OARBANK_SCRATCH`, a directory that lasts for the attempt, or, when the request has `cwd`, in
+  that directory of `$OARBANK_WORK` (`.` is its top). What a command leaves in `$OARBANK_OUT`, empty for each command,
+  is copied to `guest-out/` in the work directory after it ends. Absolute paths, `..`, links and special files are not
+  copied: `out_refused` names them.
+- **Network** is the guest's hardware. `none`: no network device. `allowlist`: a device that leads nowhere, with the
+  system proxy and the proxy variables set to the attempt's egress proxy, so only `sandbox.net.allow` is reachable.
+  `open`: any address, under the open network grant. Commands, output and files never use the network.
+
+`host_session.run` takes `guest`, an image name of `guests`; `argv[0]` is then looked up in the guest's `PATH`, `env`,
+`timeout_s`, `stdin` and `stream` work as above, and `share` is refused. Its answer adds:
+
+| Field | Meaning |
+|---|---|
+| `guest` | `{image, build, macos, xcode}`: the image the command ran on, with its build id and versions |
+| `out` | the files copied, as paths relative to the work directory (`guest-out/…`) |
+| `out_refused` | what was not copied, as paths relative to `$OARBANK_OUT` |
+
+`status.host_session` adds `guests` (`[{image, build, macos, xcode}]`, the images a command of this job may name) and
+`guest_only`. More refusals:
+
+| `error` | When |
+|---|---|
+| `guest_not_granted` | the image is not in the module's `guests`, or the job's stage reserves no `macos_guest` |
+| `guest_required` | the module is `guest_only` and the request names no `guest` |
+| `guest_image_missing` | the node does not have the image, or not all of its files |
+| `guest_unavailable` | the guest did not start, or ended (also with a command on the account that ran out of time), or the attempt's guest runs another image |
+| `bad_request` | the stage's `mem_gb` is below 6: too little for a guest |
+| `bad_share` | the request has both `guest` and `share` |
 
 ## Open network
 

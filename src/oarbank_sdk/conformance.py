@@ -849,7 +849,7 @@ def _run(root: Path, man, env_doc: dict, fx: dict, locale: str = "C", stop: bool
     ref = None
     if not bootstrap and not cleanup and _host_session_stage(man, env_doc.get("stage")):
         from .hostsession_ref import RefBroker
-        ref = RefBroker(ws, data).start()
+        ref = RefBroker.for_stage(man, env_doc.get("stage"), ws, data).start()
         env["OARBANK_BROKER"] = ref.endpoint
     conns, why = _connectors(root, man, env_doc.get("stage"), 1)
     if why:
@@ -2419,18 +2419,22 @@ def check_host_session(root: Path, man, fx: dict, r: Report):
         r.add("host_session", "host sessions", None, f"skipped: nodes run host sessions on macOS; this host is {sys.platform}")
         return
     from . import broker
-    from .hostsession_ref import SESSION_ENV, RefBroker
+    from .hostsession_ref import GUEST_ENV, SESSION_ENV, RefBroker
     ws, data = _scratch("conform-hs-work-"), _scratch("conform-hs-data-")
-    ref = RefBroker(ws, data, pool=man.sandbox.host_session.pool).start()
+    hs = man.sandbox.host_session
+    ref = RefBroker(ws, data, pool=hs.pool, guests=hs.guests, guest_only=hs.guest_only, guest_slot=bool(hs.guests)).start()
     old = os.environ.get(broker.ENV)
     os.environ[broker.ENV] = ref.endpoint
     try:
         st = broker.status().get("host_session") or {}
-        r.add("host_session", "status names the pool", st.get("available") is True and st.get("pool") == man.sandbox.host_session.pool,
+        r.add("host_session", "status names the pool", st.get("available") is True and st.get("pool") == hs.pool,
               json.dumps(st))
-        res = broker.host_session_run(["/usr/bin/env"], env={"CONFORM_ONLY": "1"})
+        if hs.guests:
+            r.add("host_session", "status names the guest images", [g.get("image") for g in st.get("guests") or []] == hs.guests
+                  and st.get("guest_only") is hs.guest_only, json.dumps(st))
+        res = broker.host_session_run(["/usr/bin/env"], env={"CONFORM_ONLY": "1"}, guest=hs.guests[0] if hs.guest_only else None)
         names = {line.split("=", 1)[0] for line in res.stdout_tail.splitlines() if "=" in line}
-        extra = names - {"CONFORM_ONLY", *SESSION_ENV}
+        extra = names - {"CONFORM_ONLY", *SESSION_ENV, *(GUEST_ENV if hs.guest_only else ())}
         r.add("host_session", "the session's environment is exactly what the runner passes", not extra and "CONFORM_ONLY" in names,
               f"unexpected {sorted(extra)}" if extra else "")
         for spec in fx.get("host_session_specs") or []:
@@ -2439,9 +2443,9 @@ def check_host_session(root: Path, man, fx: dict, r: Report):
                 (ws / rel).parent.mkdir(parents=True, exist_ok=True)
                 (ws / rel).write_text(spec["files"][rel], encoding="utf-8")
             try:
-                res = broker.host_session_run(spec["argv"], cwd=spec.get("cwd", "."), env=spec.get("env") or {},
+                res = broker.host_session_run(spec["argv"], cwd=spec.get("cwd"), env=spec.get("env") or {},
                                               timeout_s=float(spec.get("timeout_s", 120)), stdin=spec.get("stdin"),
-                                              share=spec.get("share"))
+                                              share=spec.get("share"), guest=spec.get("guest"))
             except broker.BrokerError as e:
                 ok = spec.get("expect", {}).get("error") == e.code
                 r.add("host_session", label, ok, "" if ok else f"refused: {e.code}: {e.detail}")
@@ -2455,6 +2459,9 @@ def check_host_session(root: Path, man, fx: dict, r: Report):
                 problems.append(f"exit {res.exit_code}, wanted {want_exit}: {res.stderr_tail[-200:]}")
             if exp.get("contains") and exp["contains"] not in res.stdout_tail + res.stderr_tail:
                 problems.append(f"the output lacks {exp['contains']!r}")
+            lacks = sorted(set(exp.get("out") or []) - set(res.out))
+            if lacks:
+                problems.append(f"$OARBANK_OUT left no {lacks} (copied {res.out[:5]}, refused {res.out_refused[:5]})")
             r.add("host_session", label, not problems, "; ".join(problems))
     except broker.BrokerError as e:
         r.add("host_session", "the reference broker answers", False, f"{e.code}: {e.detail}")
