@@ -3,13 +3,13 @@ title: Versions and compatibility
 description: Find the Oarbank core, agent and module SDK versions you have, the latest release, which SDK features need which core, and docs for older versions.
 type: reference
 platforms: [macos, linux, windows]
-core: '2.13.1'
+core: '2.13.12'
 sidebar:
   order: 19
 ---
 
 Oarbank has two version lines. The **core** (the coordinator and the node agent, in
-[roeehrl/oarbank](https://github.com/roeehrl/oarbank)) is at 2.13.1. The **module SDK** (`oarbank-sdk`, in
+[roeehrl/oarbank](https://github.com/roeehrl/oarbank)) is at 2.13.12. The **module SDK** (`oarbank-sdk`, in
 [roeehrl/oarbank-sdk](https://github.com/roeehrl/oarbank-sdk)) is at 1.9.0. These docs describe those releases.
 
 ## Find the installed versions
@@ -43,6 +43,8 @@ The first line of [llms.txt](/oarbank/llms.txt) names the release these docs des
 
 | Core | Date | Module SDK |
 |---|---|---|
+| 2.13.12 | 2026-12-23 | 1.9.0 |
+| 2.13.8 | 2026-12-22 | 1.9.0 |
 | 2.13.1 | 2026-12-20 | 1.9.0 |
 | 2.13.0 | 2026-12-20 | 1.9.0 |
 | 2.12.1 | 2026-12-17 | 1.9.0 |

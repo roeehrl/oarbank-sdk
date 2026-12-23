@@ -3,7 +3,7 @@ title: Host protection
 description: "Host protection keeps Oarbank fleet work from harming the people using a node: set its mode and protected-process rules, canary them and read what it did."
 type: how-to
 platforms: [macos, linux, windows]
-core: '2.13.1'
+core: '2.13.12'
 sidebar:
   order: 9
 ---
@@ -11,7 +11,7 @@ sidebar:
 Nodes are computers people use. Every few seconds, host protection decides how much fleet work a node may run without
 harming its owner's own work: it holds new jobs back, lowers or pauses fleet jobs, or evicts them, and it only ever
 touches processes the agent started itself, or processes you delegated to it. You set it; a module can never declare or
-loosen it. This page covers Oarbank 2.13.1.
+loosen it. This page covers Oarbank 2.13.12.
 
 ## Protection is three settings
 
@@ -138,6 +138,16 @@ one (tests with real deadlines, benchmarks). Your protection still wins; only th
 - While it runs, protection never lowers, throttles or pauses it. When a rule would, the agent stops the job and
   requeues it at once (`PREEMPT_RTC`); that is never counted against the job or the node.
 - Module authors: [Run a stage at full speed or not at all](/oarbank/build/run-to-completion).
+
+## The memory guard
+
+The memory guard needs no rule. Below the **soft floor** of free memory the node admits no new work; below the **hard
+floor** it stops the largest fleet job, one at a time, until enough memory is free again. The floors are 12 % (soft)
+and 8 % (hard) of the machine's RAM, capped at 3 GB and 2 GB, so a large Mac never holds back more than that. The caps
+are the node-section settings `memory.soft_free_gb_max` (default 3) and `memory.hard_free_gb_max` (default 2), beside
+`memory.soft_free_pct` (12) and `memory.hard_free_pct` (8) in `protection.node`; a machine up to 25 GB keeps its
+percentages. The margin a node keeps free beyond the jobs it admits is the soft floor plus 1 GB, so at most 4 GB.
+From 2.13.8; before it the floors were the percentages alone, and a 128 GB Mac held back about 16 GB.
 
 ## The node's own rules
 

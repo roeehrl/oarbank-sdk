@@ -3,7 +3,7 @@ title: Settings
 description: "Oarbank settings at fleet, group and node scope: node groups and labels, locks, bulk changes, canary then promote, campaign overrides and settings as code."
 type: how-to
 platforms: [macos, linux, windows]
-core: '2.13.1'
+core: '2.13.12'
 sidebar:
   order: 5
 ---
@@ -12,7 +12,7 @@ Every owner choice in Oarbank, from how much memory a node keeps for its user to
 a **setting**. There is one list of settings, one store of the values you set, and one rule that says, for every node,
 which value is in effect and where it comes from. The console and the `oarbank settings` command show the same thing.
 
-This page covers Oarbank 2.13.1. In 2.8 and earlier, policy and caps were stored per node (`oarbank node policy`,
+This page covers Oarbank 2.13.12. In 2.8 and earlier, policy and caps were stored per node (`oarbank node policy`,
 `oarbank node limits`); 2.9 converts them once, on upgrade, and those commands are gone
 ([Upgrading](/oarbank/operate/upgrading#settings-after-the-upgrade)).
 
@@ -80,7 +80,7 @@ oarbank settings schema                              # every key: type, unit, sc
 
 Each node card says in one line how much work the node takes and why, for example "2 slots while someone is using
 this Mac (14 when idle) · 9.2 GB free for jobs (apps and the system use 46 GB)". A slot is a performance core, or two
-efficiency cores; hardware threads never count. Jobs get only memory the machine has free now, less a margin that
+efficiency cores; hardware threads never count. Jobs get only memory the machine has free now, less a margin (at most 4 GB from 2.13.8: [the memory guard](/oarbank/operate/host-protection#the-memory-guard)) that
 keeps the memory guard from stepping in, and never more than the memory kept for the system and for the person using
 it allows. The settings behind that line are on the node's Settings tab.
 
