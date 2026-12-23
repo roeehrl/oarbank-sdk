@@ -4,7 +4,7 @@ What changed in each oarbank-sdk release, for module authors. The core's changel
 [roeehrl/oarbank](https://github.com/roeehrl/oarbank/blob/main/CHANGELOG.md). Contract rules:
 [spec/versioning.md](spec/versioning.md).
 
-## 1.10.0 (unreleased)
+## 1.10.0 (2026-12-23)
 
 For Oarbank core 2.14.0. Everything is additive within manifest 1 and module protocol 1; the new keys need
 `requires.core >= 2.14`. A 1.9 manifest is a valid 1.10 manifest, and a module that uses no guest keeps its
