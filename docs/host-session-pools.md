@@ -193,5 +193,6 @@ It needs Apple silicon, macOS 27 or later, a host-session pool as above, and roo
    job waits with `MACOS_GUEST_IMAGE_MISSING` while no node it may use has every image the module names.
 
 macOS runs at most two macOS guests at a time on a Mac, so at most two such jobs run there, each reserving its guest's
-whole memory from the start. The guest has the network the approval names: none, the module's allow list, or open. The
+whole memory from the start. What a guest writes on its disk, the copy of the job's work directory included, counts against
+the pool's `--home-max-gb`; the image's own unchanged size does not. The guest has the network the approval names: none, the module's allow list, or open. The
 kill switches above end guests as they end any host session.

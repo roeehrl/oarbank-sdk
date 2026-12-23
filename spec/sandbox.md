@@ -392,11 +392,19 @@ requires.pools = { host_session = 1, macos_guest = 1 }
   paused, so its stage is [run-to-completion](manifest.md#run-to-completion-stages). Apple silicon and macOS 27 or later.
 - **Lifetime.** The first command with `guest` clones the image and starts it; the guest stays for the attempt, so
   commands build on each other, and it is deleted with the slot's home when the attempt ends. Nothing of it is kept. An
-  attempt has one guest: a command that names another image than the first one is refused (`guest_unavailable`).
+  attempt has one guest, of one image: a command that names another image than the first one is refused
+  (`guest_unavailable`), and a guest that ended is not started again. A command in the guest that runs out of time is
+  ended and the guest stays. A command on the account that runs out of time ends every process of the session, the guest
+  included, so a later command with `guest` is refused (`guest_unavailable`).
 - **`guest_only`** gives up commands on the account: the agent refuses a run without `guest`, and the approval says
   "in fresh macOS virtual machines only".
-- **Files.** The guest sees the work directory read-only at `$OARBANK_WORK`, without `.grants/`. A command starts in
-  `$OARBANK_SCRATCH`, a directory on the guest's own disk that lasts for the attempt, or, when the request has `cwd`, in
+- **Files.** `$OARBANK_WORK` is a copy of the work directory on the guest's own disk, made the same as the host's before
+  each command: contents, permission bits, modification times, links as links, code signatures. A command may write in
+  it; nothing comes back from there, and the next command finds the host's state again. Never copied: `.grants/`,
+  `broker/`, `guest-out/` and `.guest-*` at its top, sockets, pipes and devices, and what the session's account cannot
+  read, which is named on the command's standard error. The copy counts against the pool's `home_max_gb`; the time it
+  takes does not count against `timeout_s`.
+  A command starts in `$OARBANK_SCRATCH`, a directory that lasts for the attempt, or, when the request has `cwd`, in
   that directory of `$OARBANK_WORK` (`.` is its top). What a command leaves in `$OARBANK_OUT`, empty for each command,
   is copied to `guest-out/` in the work directory after it ends. Absolute paths, `..`, links and special files are not
   copied: `out_refused` names them.
@@ -421,7 +429,7 @@ requires.pools = { host_session = 1, macos_guest = 1 }
 | `guest_not_granted` | the image is not in the module's `guests`, or the job's stage reserves no `macos_guest` |
 | `guest_required` | the module is `guest_only` and the request names no `guest` |
 | `guest_image_missing` | the node does not have the image, or not all of its files |
-| `guest_unavailable` | the guest did not start, or ended, or the attempt's guest runs another image |
+| `guest_unavailable` | the guest did not start, or ended (also with a command on the account that ran out of time), or the attempt's guest runs another image |
 | `bad_request` | the stage's `mem_gb` is below 6: too little for a guest |
 | `bad_share` | the request has both `guest` and `share` |
 

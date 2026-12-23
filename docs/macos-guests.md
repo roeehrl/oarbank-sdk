@@ -55,7 +55,8 @@ requires = { resources = { cpu = 6, mem_gb = 10 }, pools = { host_session = 1, m
 
 ## 2. Build once, test in the guest
 
-The attempt's work directory is on both sides, so build in the session and carry only the products over:
+Build in the session. Before each guest command, the host copies what changed in the attempt's work directory to the
+guest, so the products are there:
 
 ```python
 from oarbank_sdk import broker
@@ -68,8 +69,8 @@ if built.exit_code != 0:
     ...
 
 tested = broker.host_session_run(
-    ["sh", "-c", 'cp -R "$OARBANK_WORK/build/Build/Products" . && '
-                 'xcodebuild test-without-building -xctestrun Products/*.xctestrun -destination platform=macOS '
+    ["sh", "-c", 'xcodebuild test-without-building -xctestrun "$OARBANK_WORK"/build/Build/Products/*.xctestrun '
+                 '-destination platform=macOS '
                  '-resultBundlePath result.xcresult; code=$?; '
                  'ditto -c -k --keepParent result.xcresult "$OARBANK_OUT/result.xcresult.zip"; exit $code'],
     guest="xcode", timeout_s=900)
@@ -84,18 +85,30 @@ What a command finds in the guest:
 
 | | |
 |---|---|
-| `$OARBANK_WORK` | the work directory, **read-only**, as it is on the host now, without `.grants/` |
-| `$OARBANK_SCRATCH` | a directory on the guest's own disk, kept for the attempt. Commands start here; with `cwd` they start in that directory of `$OARBANK_WORK` |
+| `$OARBANK_WORK` | a copy of the work directory on the guest's own disk, made the same as the host's before each command. You may write in it, but **nothing comes back from there**, and the next command finds the host's state again |
+| `$OARBANK_SCRATCH` | a directory that lasts for the attempt. Commands start here; with `cwd` they start in that directory of `$OARBANK_WORK` |
 | `$OARBANK_OUT` | what you leave here is copied, after the command, to `guest-out/` in the work directory and listed in `r.out` |
 
-- Tools that write beside their input need a copy in `$OARBANK_SCRATCH`, as above.
+- Keep in `$OARBANK_SCRATCH` what a later guest command needs, and send results out through `$OARBANK_OUT`: anything else
+  a command writes in `$OARBANK_WORK` is gone at the next one.
+- The copy keeps permissions, modification times, links and code signatures. It leaves out `.grants/`, `broker/`,
+  `guest-out/` and `.guest-*` at the top of the work directory, sockets, pipes and devices, and what the session's
+  account cannot read, which the command's standard error names.
+- The copy takes room on the guest's disk, which counts against the pool's home limit (50 GB unless the owner sets
+  another), and a large work directory takes a while the first time. Keep caches out of it: `share` a data path with the
+  build for them, and copy only the products into the work directory. The time does not count against `timeout_s`.
 - `$OARBANK_OUT` takes regular files and directories. Links, special files and names that lead out are not copied;
-  `r.out_refused` names them. An `.xcresult` or an `.app` holds links, so archive it first. Save each command's results in that command.
+  `r.out_refused` names them. An `.xcresult` or an `.app` holds links, so archive it first. Each command starts with an
+  empty `$OARBANK_OUT`, so save its results in the same command.
 - `env`, `timeout_s`, `stdin` and `on_output` work as on the account. `share` does not (`bad_share`): copy what the
   guest needs into the work directory.
 - The first `guest` command starts the guest and takes some seconds more. Later commands use the same guest, so an app
   or a simulator that one leaves running is there for the next. It ends with the attempt; there is no way to keep it.
-  An attempt has one guest, so all its commands name the same image: test on two images in two jobs.
+- **One attempt has one guest, of one image.** A command that names another image is refused (`guest_unavailable`): test
+  on two images in two jobs. A guest that ended is not started again.
+- **A host command that times out ends the whole session, its guest included.** A later guest command then gets
+  `guest_unavailable`. Give builds a `timeout_s` with room, and do not count on the guest after one ran out. A *guest*
+  command that times out ends alone: `r.timed_out` is true and the guest stays.
 - `argv[0]` is looked up in the guest's `PATH`, with the image's Xcode. That may differ from the host's: record `r.guest`
   with your results.
 
@@ -118,7 +131,7 @@ Resolve packages in the build, on the account, and most tests need no network in
 | `guest_not_granted` | the image is not in `guests`, or the job's stage does not reserve `macos_guest`: a bug in the module |
 | `guest_required` | `guest_only` is set and the run names no guest: a bug in the module |
 | `guest_image_missing` | the image is gone from the node, or not complete. Exit 75, so that the job runs elsewhere |
-| `guest_unavailable` | the guest did not start, or ended (or the attempt's guest runs another image: a bug). Exit 75; the build in the work directory is still there if you prefer one more try |
+| `guest_unavailable` | the guest did not start, or ended, perhaps with a host command that timed out. Exit 75: it is not started again in this attempt. Also when the attempt's guest runs another image: a bug in the module |
 
 `broker.status()["host_session"]` has `guests` (the images here, with their build, macOS and Xcode) and `guest_only`.
 
@@ -133,8 +146,8 @@ login session. It shows that your runner asks correctly and finds its results, n
 {"host_session_specs": [
   {"name": "results come back", "guest": "xcode", "argv": ["sh", "-c", "sw_vers > \"$OARBANK_OUT/v.txt\""],
    "expect": {"out": ["guest-out/v.txt"]}},
-  {"name": "the work directory is read-only", "guest": "xcode", "argv": ["sh", "-c", "touch \"$OARBANK_WORK/x\""],
-   "expect": {"exit": 1}}]}
+  {"name": "the build is there", "guest": "xcode", "files": {"build/a.txt": "built"},
+   "argv": ["sh", "-c", "cat \"$OARBANK_WORK/build/a.txt\""], "expect": {"contains": "built"}}]}
 ```
 
 In your own tests, on any machine with unix sockets, start the same broker yourself:

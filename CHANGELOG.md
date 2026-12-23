@@ -17,8 +17,9 @@ For Oarbank core 2.14.0. Everything is additive within manifest 1 and module pro
   with a graphical session, for what a host session cannot do: Mac tests hosted by an app, and UI tests. A module names
   the images it may use, `host_session = { pool, network, guests = ["xcode"] }`; a stage reserves
   `macos_guest = 1` beside `host_session = 1` and is `run_to_completion`; a command picks one with
-  `broker.host_session_run(argv, guest="xcode")`. The work directory is read-only there at `$OARBANK_WORK`, the command
-  starts in `$OARBANK_SCRATCH`, an attempt has one guest, and what it leaves in `$OARBANK_OUT` comes back in `guest-out/`. With
+  `broker.host_session_run(argv, guest="xcode")`. `$OARBANK_WORK` there is a copy of the work directory,
+  made the same as the host's before each command, from which nothing comes back; the command starts in
+  `$OARBANK_SCRATCH`, and what it leaves in `$OARBANK_OUT` comes back in `guest-out/`. An attempt has one guest. With
   `guest_only = true` nothing runs on the owner's account.
 - **`SessionResult.guest`, `.out` and `.out_refused`**: the image a command ran on, the files copied from the guest and
   what was not copied. New refusals: `guest_not_granted`, `guest_required`, `guest_image_missing`,

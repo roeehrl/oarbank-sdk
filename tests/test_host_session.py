@@ -5,7 +5,9 @@ import json
 import os
 import shutil
 import socket
+import sys
 import threading
+import time
 import tomllib
 from pathlib import Path
 
@@ -339,9 +341,11 @@ def test_the_reference_broker_plays_a_guest(played):
     assert r.stdout_tail.rstrip().endswith("/guest/scratch") and r.guest["image"] == "xcode"
     assert (r.out, r.out_refused) == (["guest-out/d/r.txt"], ["link", "pipe"])
     assert (work / "guest-out" / "d" / "r.txt").read_text() == "yes\n" and not (work / "guest-out" / "link").exists()
-    if os.geteuid() != 0:                                    # the work directory is read-only there, and stays as it was
-        assert sh('echo x > "$OARBANK_WORK/src/a.txt"').exit_code != 0 and sh('echo x > "$OARBANK_WORK/new"').exit_code != 0
-    assert (work / "src" / "a.txt").read_text() == "built" and not (work / "new").exists()
+    # a command may write in its copy of the work directory: nothing comes back, and the next finds the host's state
+    r = sh('cd "$OARBANK_WORK"; echo x > src/a.txt; echo x > new; rm -r src/a.txt; mkdir -m 500 locked; ls -A')
+    assert r.exit_code == 0 and r.stdout_tail.split() == ["locked", "new", "src"]
+    assert (work / "src" / "a.txt").read_text() == "built" and not (work / "new").exists() and not (work / "locked").exists()
+    assert sh('cat "$OARBANK_WORK/src/a.txt"; ls -A "$OARBANK_WORK"').stdout_tail == "builtsrc\n"
     r = sh('cat "$OARBANK_SCRATCH/here"; pwd -P; cat a.txt', cwd="src")
     assert r.stdout_tail.startswith("kept") and "/guest/work/src" in r.stdout_tail and r.out == []
     # the host's commands and the guest's share the work directory and nothing else
@@ -352,7 +356,59 @@ def test_the_reference_broker_plays_a_guest(played):
     refused("bad_share", ["true"], guest="xcode", share=["data:x"])
     refused("guest_not_granted", ["true"], guest="other")
     refused("bad_cwd", ["true"], guest="xcode", cwd="../x")
-    refused("bad_cwd", ["true"], guest="xcode", cwd=".grants")
+    (work / "to-grants").symlink_to(".grants")
+    for cwd in (".grants", "broker", "guest-out", "to-grants"):      # not in the copy
+        refused("bad_cwd", ["true"], guest="xcode", cwd=cwd)
+
+
+def test_the_guests_copy_of_the_work_directory(played):
+    work = played(guests=["xcode"], guest_slot=True)
+    run = lambda script: broker.host_session_run(["/bin/sh", "-c", script], guest="xcode")
+    tool = work / "src" / "tool"
+    tool.write_text("#!/bin/sh\necho ran\n")
+    tool.chmod(0o555)
+    os.utime(tool, (1_600_000_000, 1_600_000_000))
+    (work / "src" / "link").symlink_to("tool")
+    (work / "src" / "broker").mkdir()                        # left out only at the top
+    for d in (".guest-3-ab", "guest-out"):
+        (work / d).mkdir()
+    os.mkfifo(work / "src" / "pipe")
+    seen = broker.host_session_run([sys.executable, "-c", "import os; w = os.environ['OARBANK_WORK']; t = os.lstat(w + '/src/tool'); "
+                                    "print(oct(t.st_mode & 0o777), int(t.st_mtime), os.readlink(w + '/src/link'), "
+                                    "sorted(os.listdir(w)), sorted(os.listdir(w + '/src')))"], guest="xcode")
+    assert seen.stdout_tail.strip() == "0o555 1600000000 tool ['src'] ['a.txt', 'broker', 'link', 'tool']"
+    assert run('"$OARBANK_WORK/src/link"').stdout_tail == "ran\n"
+    tool.unlink()                                            # what the host removed goes from the copy too
+    (work / "src" / "a.txt").write_text("again")
+    assert run('cat "$OARBANK_WORK/src/a.txt"; ls "$OARBANK_WORK/src"').stdout_tail == "againa.txt\nbroker\nlink\n"
+    if os.geteuid() != 0:
+        secret = work / "src" / "secret"
+        secret.mkdir()
+        (secret / "x").write_text("x")
+        secret.chmod(0)
+        got = []
+        try:
+            r = broker.host_session_run(["/bin/sh", "-c", 'ls "$OARBANK_WORK/src"; echo own >&2'], guest="xcode",
+                                        on_output=lambda s, t: got.append((s, t)))
+        finally:
+            secret.chmod(0o700)
+        assert r.exit_code == 0 and "secret" not in r.stdout_tail
+        assert r.stderr_tail == "not copied to the guest: src/secret\nown\n" and ("stderr", "not copied to the guest: src/secret\n") in got
+
+
+def test_only_a_host_command_that_times_out_ends_the_guest(played):
+    work = played(guests=["xcode"], guest_slot=True)
+    left = broker.host_session_run(["/bin/sh", "-c", 'sleep 300 >/dev/null 2>&1 & echo $!; echo kept > here'], guest="xcode")
+    pid = int(left.stdout_tail)
+    assert broker.host_session_run(["/bin/sleep", "30"], timeout_s=0.3, guest="xcode").timed_out
+    assert _alive(pid) and broker.host_session_run(["/bin/cat", "here"], guest="xcode").stdout_tail == "kept\n"
+    assert broker.host_session_run(["/bin/sleep", "30"], timeout_s=0.3).timed_out
+    deadline = time.monotonic() + 5
+    while _alive(pid) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert not _alive(pid)
+    refused("guest_unavailable", ["true"], guest="xcode")
+    assert broker.host_session_run(["true"]).exit_code == 0 and work.is_dir()    # the slot is still the job's
 
 
 def test_the_reference_broker_never_copies_out_through_a_link(played, tmp_path):

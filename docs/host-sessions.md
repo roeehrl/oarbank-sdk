@@ -53,7 +53,7 @@ r = broker.host_session_run(["xcodebuild", "-scheme", "App", "-destination", "pl
                             cwd="src", env={"CI": "true"}, share=["data:derived"],
                             on_output=lambda stream, text: print(text, end=""))
 if r.timed_out:
-    ...                                        # every process of the session was killed; the slot is still yours
+    ...                                        # every process of the session was killed, a macOS guest too; the slot is still yours
 elif r.exit_code != 0:
     ...
 ```

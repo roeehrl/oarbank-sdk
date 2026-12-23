@@ -217,10 +217,13 @@ def host_session_run(argv: list[str], cwd: str | None = None, env: dict | None =
 
     `guest` runs the command in the attempt's macOS guest instead (spec/sandbox.md, "macOS guests"; core 2.14): an image
     name from `[sandbox].host_session.guests`. The first such command starts the guest, which stays for the attempt.
-    There the work directory is read-only at $OARBANK_WORK; the command starts in $OARBANK_SCRATCH, a directory on the
-    guest's own disk, or with `cwd` in that directory of $OARBANK_WORK; files it leaves in $OARBANK_OUT are copied to
+    There $OARBANK_WORK is a copy of the work directory, made the same as the host's before each command: a command may
+    write in it, and nothing comes back from there. The command starts in $OARBANK_SCRATCH, a directory that lasts for the
+    attempt, or with `cwd` in that directory of $OARBANK_WORK; files it leaves in $OARBANK_OUT are copied to
     `guest-out/` in the work directory. `share` is refused with a guest. More refusals: `guest_not_granted`,
-    `guest_required` (`guest_only`, and no `guest` given), `guest_image_missing` and `guest_unavailable`."""
+    `guest_required` (`guest_only`, and no `guest` given), `guest_image_missing` and `guest_unavailable`. An attempt has
+    one guest, of one image, and a guest that ended is not started again; a command *without* `guest` that runs out of
+    time ends it too."""
     req = {"op": "host_session.run", "argv": [str(a) for a in argv], "env": dict(env or {}), "timeout_s": timeout_s}
     if cwd is not None:
         req["cwd"] = cwd
