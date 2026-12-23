@@ -24,6 +24,15 @@ own launchd user domain, sharing the work directory and the `data:` paths the ru
     r = broker.host_session_run(["xcrun", "simctl", "list"], cwd="src", env={"CI": "true"},
                                 share=["data:mirrors"], timeout_s=600)
     if r.timed_out or r.exit_code != 0: ...
+
+A stage that also reserves the `macos_guest` pool (core 2.14) may run a command in a fresh macOS virtual machine with a
+graphical session, from an image of `[sandbox].host_session.guests` (spec/sandbox.md, "macOS guests"):
+
+    r = broker.host_session_run(["sh", "-c", 'xcodebuild test-without-building -xctestrun "$OARBANK_WORK/build/App.xctestrun" '
+                                             '-destination platform=macOS -resultBundlePath "$OARBANK_OUT/App.xcresult"'],
+                                guest="xcode")
+    r.guest                      # {"image": "xcode", "build": ..., "macos": ..., "xcode": ...}
+    r.out                        # files copied to guest-out/ in the work directory
 """
 import json
 import os
@@ -167,7 +176,7 @@ def pull(image: str, platform: str = "linux/arm64", timeout_s: float = 1800) -> 
 def status(timeout_s: float = 30) -> dict:
     """The runtime's state: {running, images[], gpus}; `gpus` is "all" where this node's runtime passes GPUs through to
     containers, else "none". With a host session (core 2.12) also `host_session: {available, pool, accounts, free,
-    network, account?, reason?}`."""
+    network, account?, reason?}`, and in it from core 2.14 `guests: [{image, build, macos, xcode}]` and `guest_only`."""
     return _call({"op": "status"}, timeout_s)
 
 
@@ -175,7 +184,9 @@ def status(timeout_s: float = 30) -> dict:
 class SessionResult:
     """A host-session command's end: `exit_code` (None when it was killed by a signal or ran out of time),
     `timed_out`, the output's tails and paths (relative to the work directory) and the absolute paths of the `share`d
-    data paths."""
+    data paths. A command that ran in a macOS guest also has `guest` ({image, build, macos, xcode}: what it ran on),
+    `out` (the files of $OARBANK_OUT copied to `guest-out/`, relative to the work directory) and `out_refused` (what was
+    not copied: links, special files and names that lead out)."""
     exit_code: int | None
     timed_out: bool = False
     signal: int | None = None
@@ -187,20 +198,34 @@ class SessionResult:
     stderr_path: str = ""
     duration_s: float = 0.0
     shared: dict = field(default_factory=dict)
+    guest: dict | None = None
+    out: list = field(default_factory=list)
+    out_refused: list = field(default_factory=list)
     extra: dict = field(default_factory=dict)
 
 
-def host_session_run(argv: list[str], cwd: str = ".", env: dict | None = None, timeout_s: float = 3600,
-                     stdin: str | None = None, share: list[str] | None = None, on_output=None) -> SessionResult:
+def host_session_run(argv: list[str], cwd: str | None = None, env: dict | None = None, timeout_s: float = 3600,
+                     stdin: str | None = None, share: list[str] | None = None, on_output=None,
+                     guest: str | None = None) -> SessionResult:
     """Run one command in this job's host session (spec/sandbox.md, "Host sessions"): as the node's pooled account,
-    outside the sandbox. `cwd` is a path inside the work directory; `env` is the whole environment the command gets
+    outside the sandbox. `cwd` is a path inside the work directory (default: the work directory itself); `env` is the whole environment the command gets
     besides the session's own HOME, USER, LOGNAME, TMPDIR, PATH and LANG (nothing of the runner's is passed on);
     `share` lists `data:<path>` directories of the module's data directory the session may read and write from now on
     (caches kept across jobs). `on_output(stream, text)` receives the output as it arrives. A command that runs out of
     time returns `timed_out=True`; BrokerError is a refusal (`host_session_not_granted`, `host_session_unsupported`,
-    `host_session_unavailable`, `bad_request`, `bad_cwd`, `bad_share`, `cancelled`)."""
-    req = {"op": "host_session.run", "argv": [str(a) for a in argv], "cwd": cwd, "env": dict(env or {}),
-           "timeout_s": timeout_s}
+    `host_session_unavailable`, `bad_request`, `bad_cwd`, `bad_share`, `cancelled`).
+
+    `guest` runs the command in the attempt's macOS guest instead (spec/sandbox.md, "macOS guests"; core 2.14): an image
+    name from `[sandbox].host_session.guests`. The first such command starts the guest, which stays for the attempt.
+    There the work directory is read-only at $OARBANK_WORK; the command starts in $OARBANK_SCRATCH, a directory on the
+    guest's own disk, or with `cwd` in that directory of $OARBANK_WORK; files it leaves in $OARBANK_OUT are copied to
+    `guest-out/` in the work directory. `share` is refused with a guest. More refusals: `guest_not_granted`,
+    `guest_required` (`guest_only`, and no `guest` given), `guest_image_missing` and `guest_unavailable`."""
+    req = {"op": "host_session.run", "argv": [str(a) for a in argv], "env": dict(env or {}), "timeout_s": timeout_s}
+    if cwd is not None:
+        req["cwd"] = cwd
+    if guest is not None:
+        req["guest"] = guest
     if stdin is not None:
         req["stdin"] = stdin
     if share:

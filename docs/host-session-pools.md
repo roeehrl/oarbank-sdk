@@ -167,6 +167,31 @@ A host session is a real user account on your Mac. A flaw in macOS that lets any
 a module do the same, which is why it is the highest trust: give it only to modules you would let run code as a user of
 that Mac.
 
-**GUI work** (Simulator windows, UI tests, screen capture, some VMs) needs a logged-in session, and macOS logs in only
-one account automatically. For one GUI slot, make a pool of one slot and set its account to log in automatically
-(System Settings → Users & Groups); for more, use more Macs or VMs.
+**Tests that need a desktop** (a Mac test hosted by its app, UI tests) do not run on a pool's account, which nobody can
+log in to. They run in a macOS guest, below.
+
+## Give a module macOS guests
+
+From Oarbank 2.14 a module may ask to run commands of its host sessions in a **macOS guest**: a fresh macOS virtual
+machine with its own desktop, cloned for each job from an image you built on that Mac, and deleted when the job ends.
+It needs Apple silicon, macOS 27 or later, a host-session pool as above, and room on the disk.
+
+1. **Build the image** the module names, once, as an administrator on the Mac:
+
+   ```sh
+   sudo oarbank-node macos-guest build xcode --runtime ios    # from Apple's restore image and this Mac's Xcode
+   sudo oarbank-node macos-guest list
+   sudo oarbank-node macos-guest remove xcode                 # takes it away again
+   ```
+
+   It downloads macOS from Apple unless you give `--ipsw`. `--xcode PATH` picks another Xcode, and `--disk-gb` sizes the
+   guest's disk. An image holds Apple's software, so it stays on the Mac that built it: build one on every Mac that
+   should run the module. It keeps the macOS and Xcode it was built with; build it again to change them.
+2. **Approve the version** as in step 2 above. The host-session line names the images. A module that reads "in fresh macOS
+   virtual machines only" runs no command on your Mac's accounts: it is the lowest trust a host session can have.
+3. **Check it**: the node page and `oarbank host-session list` show each node's images with their macOS and Xcode. A
+   job waits with `MACOS_GUEST_IMAGE_MISSING` while no node it may use has every image the module names.
+
+macOS runs at most two macOS guests at a time on a Mac, so at most two such jobs run there, each reserving its guest's
+whole memory from the start. The guest has the network the approval names: none, the module's allow list, or open. The
+kill switches above end guests as they end any host session.

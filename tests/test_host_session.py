@@ -3,6 +3,7 @@ broker client's `host_session_run`."""
 import copy
 import json
 import os
+import shutil
 import socket
 import threading
 import tomllib
@@ -199,3 +200,224 @@ def test_the_conformance_suite_runs_the_fixture_specs(tmp_path):
     assert got == {"status names the pool": True, "the session's environment is exactly what the runner passes": True,
                    "host_session spec echo": True, "host_session spec fails": True, "host_session spec outside": True,
                    "host_session spec wrong": False}, got
+
+
+# ---- macOS guests (spec/sandbox.md, "macOS guests"; spec/manifest.md, rule 28)
+
+def guested(core=">=2.14,<3", guests=("xcode",), **hs) -> dict:
+    d = hosted(core=core)
+    d["sandbox"]["host_session"].update(guests=list(guests), **hs)
+    d["stages"][0]["run_to_completion"] = True
+    d["stages"][0]["requires"]["pools"] = {"host_session": 1, "macos_guest": 1}
+    d["stages"][0]["requires"]["resources"] = {"cpu": 4, "mem_gb": 10}
+    return d
+
+
+def test_guests_are_part_of_the_request_and_need_core_2_14():
+    man = mf.Manifest.model_validate(guested(guest_only=True))
+    hs = man.sandbox.host_session
+    assert (hs.guests, hs.guest_only) == (["xcode"], True)
+    for key in ("sandbox.host_session.guests", "sandbox.host_session.guest_only", "a stage reserving the macos_guest pool"):
+        assert (key, (2, 14)) in man.core_keys_used()
+    bad(guested(core=">=2.13,<3"), r"need requires.core >= 2.14")
+    # a module without guests keeps its lower bound
+    plain = mf.Manifest.model_validate(hosted())
+    assert (plain.sandbox.host_session.guests, plain.sandbox.host_session.guest_only) == ([], False)
+    assert not [k for k, f in plain.core_keys_used() if f == (2, 14)]
+    assert man.sandbox.for_bootstrap().host_session is None and man.sandbox.for_cleanup().host_session is None
+
+
+def test_guest_image_names():
+    for name in ("Xcode", "1x", "a" * 33, "x_y", "", "../x"):
+        bad(guested(guests=[name]), "guests")
+    bad(guested(guests=["a", "b", "a"]), r"lists \['a'\] more than once")
+    bad(guested(guests=["a", "b", "c", "d", "e"]), "guests")
+    assert mf.Manifest.model_validate(guested(guests=["a", "b", "c", "d"])).sandbox.host_session.guests == ["a", "b", "c", "d"]
+    d = hosted(core=">=2.14,<3")
+    d["sandbox"]["host_session"]["guest_only"] = True
+    bad(d, "guest_only needs guests")
+
+
+def test_a_stage_reserves_a_guest_beside_its_host_session():
+    d = guested()
+    del d["sandbox"]["host_session"]["guests"]
+    bad(d, "reserves the macos_guest pool, but the module names no guest image")
+    d = guested()
+    d["stages"][0]["requires"]["pools"]["macos_guest"] = 2
+    bad(d, "exactly one macOS guest")
+    d = guested()
+    d["stages"][0]["run_to_completion"] = False
+    bad(d, "cannot be paused")
+    d = guested()
+    d["stages"][0]["requires"]["pools"] = {"host_session": 1}
+    d["stages"][0]["requires"]["needs_pools"] = ["macos_guest"]
+    bad(d, "never only needed")
+    d = guested()
+    d["coordinator"].setdefault("capabilities", []).append("result.merge")
+    d["stages"][0]["default"] = True
+    d["stages"].append({"name": "other", "run_to_completion": True, "requires": {"pools": {"macos_guest": 1}}})
+    bad(d, "also reserves host_session = 1")
+    d = guested()
+    d["requires"]["service_protocol"] = [1]
+    d["services"] = [{"name": "s", "exec": ["python", "{bundle}/s.py"], "provides": {"pools": ["macos_guest"]}}]
+    bad(d, "provided by the agent itself")
+
+
+@pytest.mark.parametrize("kind", ["bootstrap", "cleanup"])
+def test_the_cores_own_runs_never_hold_a_guest(kind):
+    d = guested()
+    d["stages"][0]["default"] = True
+    d["stages"].append({"name": "own", kind: True, "determinism": "none", "requires": {"pools": {"macos_guest": 1}}})
+    bad(d, "reserves and needs no pools")
+
+
+def test_lint_says_what_a_guest_module_probably_forgot():
+    assert not [w for w in mf.lint(mf.Manifest.model_validate(guested())) if "guest" in w]
+    d = guested()
+    d["stages"][0]["requires"]["resources"]["mem_gb"] = 4
+    assert any("mem_gb = 4" in w for w in mf.lint(mf.Manifest.model_validate(d)))
+    d = guested(guest_only=True)
+    d["stages"][0]["requires"]["pools"] = {"host_session": 1}
+    out = mf.lint(mf.Manifest.model_validate(d))
+    assert any("no stage reserves the macos_guest pool" in w for w in out) and any("every command of it is refused" in w for w in out)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the fake endpoint is a unix socket")
+def test_a_run_in_a_guest_and_its_answer(monkeypatch):
+    seen = {}
+    image = {"image": "xcode", "build": "b1", "macos": "27.3.1", "xcode": "27.3"}
+    uri, cleanup = _endpoint([{"ok": True, "exit_code": 0, "guest": image, "out": ["guest-out/r.txt"], "out_refused": ["l"]}], seen)
+    monkeypatch.setenv(broker.ENV, uri)
+    try:
+        r = broker.host_session_run(["true"], guest="xcode")
+    finally:
+        cleanup()
+    # no cwd: the command starts in the guest's scratch directory
+    assert seen["req"] == {"op": "host_session.run", "argv": ["true"], "env": {}, "timeout_s": 3600, "guest": "xcode"}
+    assert (r.guest, r.out, r.out_refused, r.extra) == (image, ["guest-out/r.txt"], ["l"], {})
+
+
+@pytest.fixture
+def played(tmp_path, monkeypatch):
+    """A function that starts the kit's broker over a work directory with a grant file and one source file."""
+    if os.name == "nt":
+        pytest.skip("the kit's broker is a unix socket")
+    from oarbank_sdk.hostsession_ref import RefBroker
+    work, data = tmp_path / "w", tmp_path / "d"
+    (work / "src").mkdir(parents=True)
+    (work / "src" / "a.txt").write_text("built")
+    (work / ".grants").mkdir()
+    (work / ".grants" / "secrets.json").write_text("{}")
+    data.mkdir()
+    refs = []
+
+    def start(**kw):
+        shutil.rmtree(work / "broker", ignore_errors=True)   # a job's work directory has one broker
+        refs.append(RefBroker(work, data, **kw).start())
+        monkeypatch.setenv(broker.ENV, refs[-1].endpoint)
+        return work
+    yield start
+    for r in refs:
+        r.close()
+        assert not r.dir.exists()
+
+
+def refused(code, *a, **kw):
+    with pytest.raises(broker.BrokerError) as e:
+        broker.host_session_run(*a, **kw)
+    assert e.value.code == code, e.value
+
+
+def test_the_reference_broker_plays_a_guest(played):
+    work = played(guests=["xcode"], guest_slot=True)
+    hs = broker.status()["host_session"]
+    assert [g["image"] for g in hs["guests"]] == ["xcode"] and hs["guest_only"] is False
+    sh = lambda script, **kw: broker.host_session_run(["/bin/sh", "-c", script], **{"guest": "xcode", **kw})
+    r = sh('cat "$OARBANK_WORK/src/a.txt"; ls -a "$OARBANK_WORK"; pwd -P; echo kept > here; mkdir "$OARBANK_OUT/d"; '
+           'echo yes > "$OARBANK_OUT/d/r.txt"; ln -s /etc/hosts "$OARBANK_OUT/link"; mkfifo "$OARBANK_OUT/pipe"')
+    assert r.exit_code == 0 and r.stdout_tail.startswith("built") and ".grants" not in r.stdout_tail
+    assert r.stdout_tail.rstrip().endswith("/guest/scratch") and r.guest["image"] == "xcode"
+    assert (r.out, r.out_refused) == (["guest-out/d/r.txt"], ["link", "pipe"])
+    assert (work / "guest-out" / "d" / "r.txt").read_text() == "yes\n" and not (work / "guest-out" / "link").exists()
+    if os.geteuid() != 0:                                    # the work directory is read-only there, and stays as it was
+        assert sh('echo x > "$OARBANK_WORK/src/a.txt"').exit_code != 0 and sh('echo x > "$OARBANK_WORK/new"').exit_code != 0
+    assert (work / "src" / "a.txt").read_text() == "built" and not (work / "new").exists()
+    r = sh('cat "$OARBANK_SCRATCH/here"; pwd -P; cat a.txt', cwd="src")
+    assert r.stdout_tail.startswith("kept") and "/guest/work/src" in r.stdout_tail and r.out == []
+    # the host's commands and the guest's share the work directory and nothing else
+    r = broker.host_session_run(["/bin/sh", "-c", 'echo "[$OARBANK_WORK]"; echo later > src/b.txt'])
+    assert r.stdout_tail == "[]\n" and r.guest is None
+    assert sh('cat "$OARBANK_WORK/src/b.txt"').stdout_tail == "later\n"
+    assert sh("exit 3").exit_code == 3 and broker.host_session_run(["/nope"], guest="xcode").exit_code == 127
+    refused("bad_share", ["true"], guest="xcode", share=["data:x"])
+    refused("guest_not_granted", ["true"], guest="other")
+    refused("bad_cwd", ["true"], guest="xcode", cwd="../x")
+    refused("bad_cwd", ["true"], guest="xcode", cwd=".grants")
+
+
+def test_the_reference_broker_never_copies_out_through_a_link(played, tmp_path):
+    work = played(guests=["xcode"], guest_slot=True)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (work / "guest-out").symlink_to(outside)
+    leave = lambda: broker.host_session_run(["/bin/sh", "-c", 'echo 1 > "$OARBANK_OUT/r"'], guest="xcode")
+    r = leave()
+    assert (r.out, r.out_refused) == ([], ["r"]) and not list(outside.iterdir())
+    (work / "guest-out").unlink()
+    (work / "guest-out").mkdir()
+    (work / "guest-out" / "r").symlink_to(outside / "r")     # a link at the name itself is replaced
+    assert leave().out == ["guest-out/r"] and not list(outside.iterdir()) and not (work / "guest-out" / "r").is_symlink()
+    (work / "guest-out" / "sub").symlink_to(outside)
+    r = broker.host_session_run(["/bin/sh", "-c", 'mkdir "$OARBANK_OUT/sub"; echo 1 > "$OARBANK_OUT/sub/r"'], guest="xcode")
+    assert (r.out, r.out_refused) == ([], ["sub/r"]) and not list(outside.iterdir())
+
+
+def test_guest_only_and_the_stages_reservation(played):
+    played(guests=["xcode"], guest_only=True, guest_slot=True)
+    refused("guest_required", ["true"])
+    assert broker.host_session_run(["true"], guest="xcode").exit_code == 0
+    played(guests=["xcode"], guest_slot=False)
+    refused("guest_not_granted", ["true"], guest="xcode")
+    assert broker.status()["host_session"]["guests"] == []
+    assert broker.host_session_run(["true"]).exit_code == 0
+
+
+def test_an_attempt_has_one_guest(played):
+    played(guests=["old", "xcode"], guest_slot=True)
+    assert broker.host_session_run(["true"], guest="old").guest["image"] == "old"
+    refused("guest_unavailable", ["true"], guest="xcode")
+    assert broker.host_session_run(["true"], guest="old").exit_code == 0
+
+
+def test_the_kit_gives_a_stage_the_broker_its_manifest_asks_for(tmp_path):
+    if os.name == "nt":
+        pytest.skip("the kit's broker is a unix socket")
+    from oarbank_sdk.hostsession_ref import RefBroker
+    d = guested(guest_only=True)
+    ref = RefBroker.for_stage(mf.Manifest.model_validate(d), None, tmp_path, tmp_path)
+    assert (ref.pool, ref.guests, ref.guest_only, ref.guest_slot) == ("macos-ci", ["xcode"], True, True)
+    ref.close()
+    d["stages"][0]["requires"]["pools"] = {"host_session": 1}
+    ref = RefBroker.for_stage(mf.Manifest.model_validate(d), None, tmp_path, tmp_path)
+    assert not ref.guest_slot
+    ref.close()
+
+
+@darwin
+@pytest.mark.parametrize("guest_only", [False, True])
+def test_the_conformance_suite_runs_guest_specs(tmp_path, guest_only):
+    from oarbank_sdk import conformance as C
+    r = C.Report()
+    C.SCRATCH["dir"] = str(tmp_path)
+    try:
+        C.check_host_session(tmp_path, mf.Manifest.model_validate(guested(guest_only=guest_only)), {"host_session_specs": [
+            {"name": "in", "argv": ["/bin/sh", "-c", 'cp "$OARBANK_WORK/in.txt" "$OARBANK_OUT/"'], "guest": "xcode",
+             "files": {"in.txt": "x"}, "expect": {"out": ["guest-out/in.txt"]}},
+            {"name": "lost", "argv": ["/usr/bin/true"], "guest": "xcode", "expect": {"out": ["guest-out/x"]}},
+            {"name": "host", "argv": ["/usr/bin/true"], "expect": {"error": "guest_required"} if guest_only else {}}]}, r)
+    finally:
+        C.SCRATCH.pop("dir", None)
+    got = {c["name"]: c["status"] == "pass" for c in r.as_dict()["checks"] if c["suite"] == "host_session"}
+    assert got == {"status names the pool": True, "status names the guest images": True,
+                   "the session's environment is exactly what the runner passes": True, "host_session spec in": True,
+                   "host_session spec lost": False, "host_session spec host": True}, got

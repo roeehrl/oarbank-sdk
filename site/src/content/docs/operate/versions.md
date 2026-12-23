@@ -83,6 +83,7 @@ whose `requires.core` excludes it ([Versioning and deprecation](/oarbank/spec/ve
 | Open network for containers: `sandbox.net.open = ["containers"]` ([Give your containers network](/oarbank/build/networked-containers)) | 1.9 | `>= 2.12` |
 | Run-to-completion stages: `stages[].run_to_completion` and `stages[].exclusive` ([Run a stage at full speed or not at all](/oarbank/build/run-to-completion)) | 1.9 | `>= 2.12` |
 | Host sessions: `sandbox.host_session` and a stage reserving the `host_session` pool, macOS nodes only ([Run Xcode and VM tools in a host session](/oarbank/build/host-sessions)) | 1.9 | `>= 2.12` |
+| macOS guests: `sandbox.host_session.guests` and `guest_only`, and a stage reserving the `macos_guest` pool, Apple silicon Macs only ([Test Mac apps in a fresh macOS guest](/oarbank/build/macos-guests)) | 1.10 | `>= 2.14` |
 
 Stages that run before certification ([Running modules](/oarbank/operate/modules#which-stages-run-before-certification))
 need no new key and no core floor: a 2.9 coordinator applies the rule to modules as they are.

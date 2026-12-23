@@ -739,6 +739,22 @@
       "additionalProperties": true,
       "description": "A host session (spec/sandbox.md, \"Host sessions\"): stages that reserve the `host_session` pool hold one slot of a\npool of dedicated, non-admin local accounts the owner provisions on a node, and their runner runs commands there\nthrough the broker's `host_session.run`, outside the module sandbox. The highest-trust grant: approved by digest,\nassigned to nodes by the owner. [beta]",
       "properties": {
+        "guest_only": {
+          "default": false,
+          "description": "[beta] Every command runs in a guest: the agent refuses one without `guest`, and the approval says so. Needs `guests` and requires.core >= 2.14.",
+          "title": "Guest Only",
+          "type": "boolean"
+        },
+        "guests": {
+          "description": "[beta] The macOS guest images (built by the owner on the node, `oarbank-node macos-guest build <name>`) a command may run in, chosen per command (`guest`): a fresh macOS virtual machine with a graphical session, for Mac app and UI tests. A stage that uses one reserves `macos_guest` beside `host_session`. Needs requires.core >= 2.14.",
+          "items": {
+            "pattern": "^[a-z][a-z0-9-]{0,31}$",
+            "type": "string"
+          },
+          "maxItems": 4,
+          "title": "Guests",
+          "type": "array"
+        },
         "network": {
           "default": "none",
           "description": "[beta] The session's network, enforced per account by the node's packet filter: `none`; `allowlist`: only the hosts of `sandbox.net.allow`, through the agent's proxy (needs `sandbox.net.mode = \"egress-allowlist\"`); `open`: any address but loopback and link-local, a separately approved open-network grant.",

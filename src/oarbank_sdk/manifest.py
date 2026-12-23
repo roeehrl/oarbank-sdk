@@ -43,6 +43,7 @@ INBOUND_KEYS_CORE = (2, 10)       # inbound listeners: sandbox.net.inbound and s
 WORKLOAD_KEYS_CORE = (2, 10)      # workloads (supervised long-running daemons, seat leases) and workload reports
 CLEANUP_KEYS_CORE = (2, 11)       # cleanup stages: run on a node before the core deletes what the module left there
 HOST_SESSION_KEYS_CORE = (2, 12)  # host sessions: sandbox.host_session and a stage reserving the host_session pool
+MACOS_GUEST_KEYS_CORE = (2, 14)   # macOS guests: sandbox.host_session.guests and guest_only, and the macos_guest pool
 OPEN_NET_KEYS_CORE = (2, 12)      # sandbox.net.open: open network for the listed scopes, a full-trust grant of its own
 RTC_KEYS_CORE = (2, 12)           # run-to-completion stages: stages[].run_to_completion and stages[].exclusive
 # The scopes `sandbox.net.open` may list (closed: a grant a core does not understand must never be approved by accident).
@@ -237,8 +238,13 @@ class MoveSection(Contract):
 IMAGE_REF = r"^[a-z0-9][a-z0-9._/:-]*@sha256:[0-9a-f]{64}$"
 CORE_POOLS = ("containers", "gpu")              # pools the agent itself provides
 HOST_SESSION_POOL = "host_session"              # the core pool of a host session's slots (core 2.12)
+MACOS_GUEST_POOL = "macos_guest"                # the core pool of a node's macOS guests, two at most (core 2.14)
 HOST_POOL_NAME = r"^[a-z][a-z0-9-]{0,31}$"
+GUEST_IMAGE_NAME = r"^[a-z][a-z0-9-]{0,31}$"
+MAX_GUESTS = 4                                  # images one module may name
 SERVICE_ENV_PREFIX = "OARBANK_SERVICE_"         # + the endpoint service's name, upper-cased: a job's connector
+GUEST_OVERHEAD_GB = 2                           # of a guest stage's mem_gb, what runs the guest; the rest is the guest's
+GUEST_MIN_MEM_GB = 6                            # `lint` warns below it: macOS needs 4 GB
 RESERVED_CAPABILITY_PREFIXES = ("os.", "arch.", "gpu.", "containers.", "oarbank.")
 HOST_PATTERN = r"^(\*\.)?[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*(:[0-9]{1,5})?$"
 
@@ -457,6 +463,29 @@ class HostSessionRequest(Contract):
         "[beta] The session's network, enforced per account by the node's packet filter: `none`; `allowlist`: only the "
         "hosts of `sandbox.net.allow`, through the agent's proxy (needs `sandbox.net.mode = \"egress-allowlist\"`); "
         "`open`: any address but loopback and link-local, a separately approved open-network grant."))
+    guests: Annotated[list[Annotated[str, Field(pattern=GUEST_IMAGE_NAME)]], Field(max_length=MAX_GUESTS)] = Field(
+        default_factory=list, description=(
+            "[beta] The macOS guest images (built by the owner on the node, `oarbank-node macos-guest build <name>`) a "
+            "command may run in, chosen per command (`guest`): a fresh macOS virtual machine with a graphical session, for "
+            "Mac app and UI tests. A stage that uses one reserves `macos_guest` beside `host_session`. Needs "
+            "requires.core >= 2.14."))
+    guest_only: bool = Field(False, description=(
+        "[beta] Every command runs in a guest: the agent refuses one without `guest`, and the approval says so. Needs "
+        "`guests` and requires.core >= 2.14."))
+
+    @field_validator("guests")
+    @classmethod
+    def _unique_guests(cls, v):
+        dup = sorted({g for g in v if v.count(g) > 1})
+        if dup:
+            raise ValueError(f"sandbox.host_session.guests lists {dup} more than once")
+        return v
+
+    @model_validator(mode="after")
+    def _guest_only_names_guests(self):
+        if self.guest_only and not self.guests:
+            raise ValueError("sandbox.host_session.guest_only needs guests: name the images its commands may run in")
+        return self
 
 
 class SandboxSection(Contract):
@@ -1147,6 +1176,10 @@ class Manifest(Contract):
         cleanup = [("stages[].cleanup", any(s.cleanup for s in self.stages))]
         host = [("sandbox.host_session", self.sandbox.host_session is not None),
                 ("a stage reserving the host_session pool", any(HOST_SESSION_POOL in s.requires.pools for s in self.stages))]
+        hs = self.sandbox.host_session
+        guest = [("sandbox.host_session.guests", bool(hs and hs.guests)),
+                 ("sandbox.host_session.guest_only", bool(hs and hs.guest_only)),
+                 ("a stage reserving the macos_guest pool", any(MACOS_GUEST_POOL in s.requires.pools for s in self.stages))]
         v212 = [
             ("sandbox.net.open", bool(self.sandbox.net.open)),
             ("stages[].run_to_completion", any(s.run_to_completion for s in self.stages)),
@@ -1156,7 +1189,8 @@ class Manifest(Contract):
                 + [(k, SDK15_KEYS_CORE) for k, on in sdk15 if on] + [(k, SDK16_KEYS_CORE) for k, on in sdk16 if on]
                 + [(k, INBOUND_KEYS_CORE) for k, on in inbound if on] + [(k, WORKLOAD_KEYS_CORE) for k, on in workloads if on]
                 + [(k, CLEANUP_KEYS_CORE) for k, on in cleanup if on] + [(k, RTC_KEYS_CORE) for k, on in v212 if on]
-                + [(k, HOST_SESSION_KEYS_CORE) for k, on in host if on])
+                + [(k, HOST_SESSION_KEYS_CORE) for k, on in host if on]
+                + [(k, MACOS_GUEST_KEYS_CORE) for k, on in guest if on])
 
     # ------------------------------------------------------------------------ stages
 
@@ -1311,19 +1345,24 @@ class Manifest(Contract):
                 seen.add(cur)
                 cur = after.get(cur)
         provided_pools = {p for svc in self.services for p in svc.provides.pools}
-        clash = provided_pools & {*CORE_POOLS, HOST_SESSION_POOL}
+        clash = provided_pools & {*CORE_POOLS, HOST_SESSION_POOL, MACOS_GUEST_POOL}
         if clash:
             raise ValueError(f"pools {sorted(clash)} are provided by the agent itself; a service cannot provide them")
         if self.sandbox.runs_containers():
             provided_pools |= set(CORE_POOLS)
         if self.sandbox.host_session is not None:
             provided_pools.add(HOST_SESSION_POOL)
+            if self.sandbox.host_session.guests:
+                provided_pools.add(MACOS_GUEST_POOL)
         provided_caps = {c for svc in self.services for c in svc.provides.capabilities} | {p.name for p in self.probes}
         for s in self.stages:
             for p in list(s.requires.pools) + s.requires.needs_pools:
                 if p == HOST_SESSION_POOL and p not in provided_pools:
                     raise ValueError(f"stage {s.name!r} reserves the host_session pool, but the module requests no "
                                      "[sandbox].host_session")
+                if p == MACOS_GUEST_POOL and p not in provided_pools:
+                    raise ValueError(f"stage {s.name!r} reserves the macos_guest pool, but the module names no guest image "
+                                     "([sandbox].host_session.guests)")
                 if p not in provided_pools:
                     raise ValueError(f"stage {s.name!r} needs pool {p!r} that no declared service provides")
             for c in s.requires.capabilities:
@@ -1626,6 +1665,26 @@ class Manifest(Contract):
         if hs.network == "allowlist" and self.sandbox.net.mode != "egress-allowlist":
             raise ValueError("sandbox.host_session.network = 'allowlist' applies sandbox.net.allow: set "
                              "sandbox.net.mode = 'egress-allowlist' with the hosts the session may reach")
+        self._macos_guest_rules()
+
+    def _macos_guest_rules(self):
+        """macOS guests (spec/manifest.md, rule 28; spec/sandbox.md, "macOS guests"). A stage reserving the pool without
+        `guests` was refused with the other pools."""
+        for s in self.stages:
+            r = s.requires
+            if MACOS_GUEST_POOL in r.needs_pools:
+                raise ValueError(f"stage {s.name!r}: a macOS guest is reserved (requires.pools), never only needed "
+                                 "(needs_pools)")
+            if MACOS_GUEST_POOL not in r.pools:
+                continue
+            if r.pools[MACOS_GUEST_POOL] != 1:
+                raise ValueError(f"stage {s.name!r}: a job holds exactly one macOS guest (macos_guest = 1)")
+            if HOST_SESSION_POOL not in r.pools:
+                raise ValueError(f"stage {s.name!r}: a macOS guest runs in the job's host session, so the stage also "
+                                 "reserves host_session = 1")
+            if not s.run_to_completion:
+                raise ValueError(f"stage {s.name!r}: a macOS guest cannot be paused, so a stage that reserves macos_guest "
+                                 "sets run_to_completion = true")
 
     def _workload_rules(self):
         """Workloads (spec/manifest.md, rule 24)."""
@@ -1808,6 +1867,21 @@ def lint(man: Manifest) -> list[str]:
         if s.timeout_s > 1800:
             out.append(f"stages.{s.name} is run_to_completion with timeout_s {s.timeout_s:g}: such jobs wait for an idle "
                        "machine and lose their work whenever protection must act; keep them short")
+    hs = man.sandbox.host_session
+    if hs is not None and hs.guests:
+        held = [s for s in man.stages if MACOS_GUEST_POOL in s.requires.pools]
+        if not held:
+            out.append("sandbox.host_session.guests names images, but no stage reserves the macos_guest pool: every run "
+                       "with `guest` is refused (guest_not_granted)")
+        for s in man.stages:
+            if hs.guest_only and HOST_SESSION_POOL in s.requires.pools and s not in held:
+                out.append(f"stages.{s.name} reserves host_session but not macos_guest, and sandbox.host_session.guest_only "
+                           "is set: every command of it is refused")
+        for s in held:
+            if s.requires.resources.mem_gb < GUEST_MIN_MEM_GB:
+                out.append(f"stages.{s.name} reserves macos_guest with mem_gb = {s.requires.resources.mem_gb:g}: the stage's "
+                           f"memory holds the guest and {GUEST_OVERHEAD_GB} GB for what runs it, and macOS needs "
+                           f"{GUEST_MIN_MEM_GB - GUEST_OVERHEAD_GB} GB to start (10 gives an 8 GB guest)")
     gpus = [("runner.gpu", man.runner.gpu)] + [(f"runner.variants.{k}.gpu", v.gpu) for k, v in man.runner.variants.items() if v.gpu]
     gpus += [(f"services.{s.name}.gpu", s.gpu) for s in man.services]
     gpus += [(f"workloads.{w.name}.gpu", w.gpu) for w in man.workloads]

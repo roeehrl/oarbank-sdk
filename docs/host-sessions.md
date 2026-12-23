@@ -72,8 +72,8 @@ elif r.exit_code != 0:
 ## 3. What a session can and cannot do
 
 - **No GUI login.** Commands run in the account's launchd user domain: builds, `simctl` and unit tests against a booted
-  simulator work. The Simulator's window, UI tests and screen capture need a logged-in (Aqua) session, which only a
-  slot set to log in automatically has (one per Mac). VMs of macOS guests may need it too.
+  simulator work. Mac tests hosted by an app and UI tests need a graphical login: run those commands in a fresh macOS
+  virtual machine, with the same work directory: [Test Mac apps in a fresh macOS guest](macos-guests.md) (core 2.14).
 - **No keychain password.** To sign code, create and unlock a temporary keychain in the session's home
   (`security create-keychain`, `security unlock-keychain`, `security set-key-partition-list`) and pass the certificate
   in through a file you place in the work directory.
