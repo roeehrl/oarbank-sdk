@@ -2,18 +2,30 @@
 title: Reason codes and alerts
 description: What each code from oarbank explain, a job's attempts, a node's protection log and an alert means, how severe it is and what to run to fix it.
 type: reference
-core: '2.13.13'
+core: '2.14.1'
 sidebar:
   order: 2
 ---
 
 Oarbank explains itself with codes. `oarbank explain job <id>` and `oarbank explain node <id>` answer with the
 scheduler's own codes, every attempt ends with one, host protection logs one for each action, and alerts name a rule.
-These tables are generated from the core's contracts (`oarbank.contracts`) for Oarbank 2.13.13.
+These tables are generated from the core's contracts (`oarbank.contracts`) for Oarbank 2.14.1.
 
 Severity runs from P1 (information) to P5 (needs a person now). A **remedy** is an operation you can run with
 `oarbank op <operation> <target>` (preview it with `--dry-run`), or its matching command in
 [the command-line reference](/oarbank/reference/cli). Module codes look like `<module-short>/<code>`.
+
+## New in 2.14
+
+### macOS guests
+
+A job of a stage that runs commands in a macOS guest
+([Give a module macOS guests](/oarbank/operate/host-session-pools#give-a-module-macos-guests)) can also wait with this
+one.
+
+| Code | Meaning | What you do |
+|---|---|---|
+| `MACOS_GUEST_IMAGE_MISSING` | An image the module names is missing on the node | An administrator builds it on the Mac: `sudo oarbank-node macos-guest build <name>` |
 
 ## New in 2.13
 
@@ -238,6 +250,7 @@ the values the agent and the coordinator write on an attempt that ended with the
 | `HOST_SESSION_NETWORK_UNENFORCED` | This node cannot enforce the host-session network {network} for pool {pool} (its packet filter did not prove it): the job runs only where it can | P1 | – | – | – |
 | `HOST_SESSION_OPEN_NETWORK_OFF` | Open network is off on this node (the owner's kill switch or the open_network setting): its open host sessions run elsewhere | P1 | – | `network.resume_open`, `settings.apply` | – |
 | `HOST_SESSION_BUSY` | Every slot of host-session pool {pool} is in use ({free} free): the job waits | P1 | – | – | – |
+| `MACOS_GUEST_IMAGE_MISSING` | Module {module} runs commands in macOS guests, and an image it names is missing: {images}; an administrator builds it on the Mac (sudo oarbank-node macos-guest build &lt;name&gt;) | P1 | – | – | – |
 | `INSUFFICIENT_CPU` | Needs {need} cores, {free} allocatable | P1 | – | – | – |
 | `INSUFFICIENT_MEM` | Needs {need} GB, {free} GB allocatable | P1 | – | – | – |
 | `USER_CAP_BINDING` | Owner cap {cap} is binding | P1 | – | `settings.apply` | – |
