@@ -174,25 +174,41 @@ log in to. They run in a macOS guest, below.
 
 From Oarbank 2.14 a module may ask to run commands of its host sessions in a **macOS guest**: a fresh macOS virtual
 machine with its own desktop, cloned for each job from an image you built on that Mac, and deleted when the job ends.
-It needs Apple silicon, macOS 27 or later, a host-session pool as above, and room on the disk.
+Three kinds of test need one, because a pool's account has no graphical login: Mac tests hosted by an app, Mac UI tests
+and simulator UI tests.
 
-1. **Build the image** the module names, once, as an administrator on the Mac:
+A Mac needs:
+
+- Apple silicon and macOS 27 or later;
+- a system install of the node, and a host-session pool as above;
+- Xcode;
+- 50 GB of free disk, and 20 GB more for each simulator platform.
+
+1. **Build the image** the module names, once, as an administrator on the Mac. Nobody needs to be at the screen:
 
    ```sh
    sudo oarbank-node macos-guest build xcode --runtime ios    # from Apple's restore image and this Mac's Xcode
-   sudo oarbank-node macos-guest list
-   sudo oarbank-node macos-guest remove xcode                 # takes it away again
+   oarbank-node macos-guest list
+   sudo oarbank-node macos-guest remove xcode                 # refused while a guest runs from it
    ```
 
    It downloads macOS from Apple unless you give `--ipsw`. `--xcode PATH` picks another Xcode, and `--disk-gb` sizes the
-   guest's disk. An image holds Apple's software, so it stays on the Mac that built it: build one on every Mac that
-   should run the module. It keeps the macOS and Xcode it was built with; build it again to change them.
+   guest's disk. The build runs as a system job for as long as its command does: Ctrl-C, or a closed terminal, ends it
+   and deletes what it had made. The images are in `/Library/Oarbank/guests`. An image holds Apple's software, so it
+   stays on the Mac that built it: build one on every Mac that should run the module. It keeps the macOS and Xcode it
+   was built with: after an update of Xcode, build it again under the same name, and the new one takes the old one's
+   place once it is complete. An update of Oarbank may ask for the same: a command then fails with "rebuild the image".
+   Removing the node keeps the images; `oarbank-uninstall --purge` deletes them.
 2. **Approve the version** as in step 2 above. The host-session line names the images. A module that reads "in fresh macOS
    virtual machines only" runs no command on your Mac's accounts: it is the lowest trust a host session can have.
-3. **Check it**: the node page and `oarbank host-session list` show each node's images with their macOS and Xcode. A
+3. **Check it**: the node page, `oarbank node show <node>` and `oarbank host-session list` show each node's images. A
    job waits with `MACOS_GUEST_IMAGE_MISSING` while no node it may use has every image the module names.
 
 macOS runs at most two macOS guests at a time on a Mac, so at most two such jobs run there, each reserving its guest's
-whole memory from the start. What a guest writes on its disk, the copy of the job's work directory included, counts against
-the pool's `--home-max-gb`; the image's own unchanged size does not. The guest has the network the approval names: none, the module's allow list, or open. The
-kill switches above end guests as they end any host session.
+whole memory from the start. What a guest writes on its disk, the copy of the job's work directory included, counts
+against the pool's `--home-max-gb`; the image's own unchanged size does not.
+
+A guest has the network the approval names: with `none` it has no network device, with the module's allow list its only
+way out is the job's egress proxy, and `open` is under the open network grant. The kill switches above end guests as
+they end any host session. For what a module asks for and what runs where, see
+[Test Mac apps in a fresh macOS guest](macos-guests.md).

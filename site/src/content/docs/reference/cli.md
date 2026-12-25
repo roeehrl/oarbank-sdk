@@ -3,13 +3,13 @@ title: Command-line reference
 description: "Oarbank command-line reference: every command an operator or module author runs, what it does and where it is installed on macOS, Linux and Windows."
 type: reference
 platforms: [macos, linux, windows]
-core: '2.13.13'
+core: '2.14.2'
 sidebar:
   order: 1
 ---
 
 Oarbank has six commands. Every one prints its full usage with `--help`, and `oarbank <command> --help` shows a
-command's own arguments. This page lists them as of Oarbank 2.13.13 and module SDK 1.9.0.
+command's own arguments. This page lists them as of Oarbank 2.14.2 and module SDK 1.10.0.
 
 | Command | Runs on | What it is |
 |---|---|---|
@@ -250,6 +250,8 @@ administrator and never creates a second fleet over an existing one.
 | `sudo oarbank-node host-session-pool create <pool> --slots N [--home-max-gb G] [--modules m1,m2] [--dry-run]` | macOS, 2.12: make a pool of N hidden, non-admin accounts for host sessions and install the root helper with the first pool ([Give a module host sessions](/oarbank/operate/host-session-pools)) |
 | `sudo oarbank-node host-session-pool repin` | macOS, 2.13: forget the node id root pinned for declared pools, after the Mac re-joined under a new id |
 | `sudo oarbank-node host-session-pool list [--json]`, `sudo oarbank-node host-session-pool remove <pool> [--dry-run]` | The node's pools, and remove one with its accounts |
+| `sudo oarbank-node macos-guest build <name> [--xcode PATH] [--runtime ios\|watchos\|…]… [--ipsw PATH] [--disk-gb N]` | macOS, 2.14: build a macOS guest image from Apple's restore image and the Mac's Xcode ([Give a module macOS guests](/oarbank/operate/host-session-pools#give-a-module-macos-guests)) |
+| `oarbank-node macos-guest list [--json]`, `sudo oarbank-node macos-guest remove <name>` | The node's images, and remove one (refused while a guest runs from it) |
 | `oarbank-agent policy` | The managed policy in force, as JSON; a join code shows as `(set)` |
 | `oarbank-agent tools detect` | Detect the node's host tools now and print what was found (run as the agent's account) |
 | `oarbank-launcher --version` | The launcher's version (the agent itself updates through the coordinator: see `oarbank agent list`) |
