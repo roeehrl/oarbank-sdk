@@ -3,13 +3,13 @@ title: Command-line reference
 description: "Oarbank command-line reference: every command an operator or module author runs, what it does and where it is installed on macOS, Linux and Windows."
 type: reference
 platforms: [macos, linux, windows]
-core: '2.14.2'
+core: '2.14.3'
 sidebar:
   order: 1
 ---
 
 Oarbank has six commands. Every one prints its full usage with `--help`, and `oarbank <command> --help` shows a
-command's own arguments. This page lists them as of Oarbank 2.14.2 and module SDK 1.10.0.
+command's own arguments. This page lists them as of Oarbank 2.14.3 and module SDK 1.10.0.
 
 | Command | Runs on | What it is |
 |---|---|---|
@@ -265,7 +265,7 @@ administrator and never creates a second fleet over an existing one.
 | `oarbank-agent firewall status` | Whether the host firewall lets connections reach the agent, as JSON (2.10) |
 | `oarbank-agent firewall allow [--port P …]` | Let connections reach the agent (administrator): macOS lists the agent in the Application Firewall; Linux opens the given ports for it |
 | `oarbank-agent probe-endpoint [--bind ADDR:PORT]` | Serve dial-back checks for the fleet's listeners from a machine on another network (default `127.0.0.1:7480`; put it behind HTTPS and name it in `listener_probe_endpoint`) |
-| `oarbank-uninstall [--purge]` | macOS: unload the node's service; `--purge` deletes its home; with `sudo` also removes the programs |
+| `oarbank-uninstall [--purge] [--dry-run]` | macOS: unload the node's service; `--purge` deletes its home and service account; with `sudo` also removes the programs; `--dry-run` prints what would be done and changes nothing (from 2.14.3) |
 | `oarbank-launcher service refresh [--system]` | Render the agent's installed launchd job or systemd unit again with this launcher's settings, keeping its program, account and environment, and reload it. Node package upgrades run it for you |
 | `oarbank-launcher remove --scope system [--purge]` | Stop and remove the node's service (the Linux package's removal runs it); `--purge` also deletes the node's home |
 
