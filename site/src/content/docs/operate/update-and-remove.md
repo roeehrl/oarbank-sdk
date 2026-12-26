@@ -3,15 +3,15 @@ title: Updating and removing
 description: Update an Oarbank fleet with one rollout from the coordinator or by hand, move the coordinator to another computer, and remove nodes without losing keys.
 type: how-to
 platforms: [macos, linux, windows]
-core: '2.14.2'
+core: '2.14.3'
 sidebar:
   order: 17
 ---
 
-This page covers Oarbank 2.14.2. Coming from an older release, read [Upgrading](/oarbank/operate/upgrading) first:
+This page covers Oarbank 2.14.3. Coming from an older release, read [Upgrading](/oarbank/operate/upgrading) first:
 from 2.8 the macOS and Linux coordinator moves to a system service once, and from 2.9 nodes need the 2.10 agent for the
 new features. The full install guide, including building the packages, is
-[docs/install.md](https://github.com/roeehrl/oarbank/blob/v2.14.2/docs/install.md) in the core's repository.
+[docs/install.md](https://github.com/roeehrl/oarbank/blob/v2.14.3/docs/install.md) in the core's repository.
 
 ## Update the fleet
 
@@ -22,16 +22,16 @@ and itself, ring by ring, rolling back by itself what does not come up healthy. 
    `oarbank-fleet-<version>.json` and the packages your nodes and coordinator need, in one directory.
 
    ```sh
-   oarbank update fetch 2.14.2          # from the release source (the project's GitHub releases by default)
-   oarbank update import ./oarbank-2.14.2/
-   oarbank update sign 2.14.2           # signing mode: with your owner key, on the machine that holds it
+   oarbank update fetch 2.14.3          # from the release source (the project's GitHub releases by default)
+   oarbank update import ./oarbank-2.14.3/
+   oarbank update sign 2.14.3           # signing mode: with your owner key, on the machine that holds it
    ```
 
    From 2.13 `update sign` prints the fleet manifest's sha256 and what the signature vouches for (version,
    platforms), then asks `[y/N]`. Without a terminal it needs `--yes`, or `--expect-sha256 <hex>` of the manifest
-   file you downloaded (`shasum -a 256 oarbank-fleet-2.14.2.json`); `--show` prints and signs nothing.
+   file you downloaded (`shasum -a 256 oarbank-fleet-2.14.3.json`); `--show` prints and signs nothing.
 
-2. **Start it.** **Update fleet** on the Updates page, or `oarbank update start 2.14.2`, shows the plan first: the
+2. **Start it.** **Update fleet** on the Updates page, or `oarbank update start 2.14.3`, shows the plan first: the
    coordinator, then the `canary`, `early` and `broad` rings with the nodes in each, their update windows, and the
    nodes skipped and why (held, pinned, offline, no updater). Confirm it and the rollout runs by itself:
    - the coordinator updates first. It snapshots its database, tries the new build's migrations on a copy, then installs
@@ -58,11 +58,11 @@ agent only (below).
 ## Update the coordinator by hand
 
 Download the new installer from the [releases](https://github.com/roeehrl/oarbank/releases) and check it. Each
-package set has its own checksum file beside it, for example `SHA256SUMS-coordinator-packages-2.14.2-linux-amd64` for
-the Linux `.deb` and `.rpm`, or `SHA256SUMS-coordinator-msi-2.14.2-windows-x64` for the Windows MSI:
+package set has its own checksum file beside it, for example `SHA256SUMS-coordinator-packages-2.14.3-linux-amd64` for
+the Linux `.deb` and `.rpm`, or `SHA256SUMS-coordinator-msi-2.14.3-windows-x64` for the Windows MSI:
 
 ```sh
-sha256sum --ignore-missing -c SHA256SUMS-coordinator-packages-2.14.2-linux-amd64   # macOS: shasum -a 256 --ignore-missing -c …
+sha256sum --ignore-missing -c SHA256SUMS-coordinator-packages-2.14.3-linux-amd64   # macOS: shasum -a 256 --ignore-missing -c …
 ```
 
 Then run the installer as you did the first time.
@@ -87,12 +87,12 @@ shows how to look at the services and their logs.
 For nodes without an update runner (a personal install, a development build) the coordinator can still replace the
 agent binary alone; nobody needs to log in to them.
 
-Upload the release's agent binary for each platform your nodes run (`oarbank-agent-2.14.2-darwin-arm64`,
+Upload the release's agent binary for each platform your nodes run (`oarbank-agent-2.14.3-darwin-arm64`,
 `-darwin-amd64`, `-linux-amd64`, `-linux-arm64`, `-windows-x64.exe`, `-windows-arm64.exe`; each has a
 `SHA256SUMS-agent-…` file), then sign, try and promote it:
 
 ```sh
-oarbank agent upload oarbank-agent-2.14.2-linux-amd64
+oarbank agent upload oarbank-agent-2.14.3-linux-amd64
 oarbank agent list                               # the uploaded builds, with their sha256
 oarbank agent sign <build>                       # shows the binary's sha256 and asks; --show signs nothing
 oarbank agent canary <build> --node <node>       # try it on one node first
@@ -100,7 +100,7 @@ oarbank agent promote <build>
 ```
 
 From 2.13 `agent sign` confirms at a terminal; without one it needs `--yes` or `--expect-sha256 <hex>`, the sha256 of
-the binary you uploaded (`shasum -a 256`). `<build>` is the version (`2.14.2`) when only one uploaded build has it; with one build per platform, use the first 8 or
+the binary you uploaded (`shasum -a 256`). `<build>` is the version (`2.14.3`) when only one uploaded build has it; with one build per platform, use the first 8 or
 more characters of its sha256 from `oarbank agent list`. `oarbank agent list` also shows which version each node
 runs. The launcher keeps the previous version and rolls back a build
 that does not confirm itself within 10 minutes. Installing a newer node package also works: it replaces the launcher and
@@ -143,7 +143,7 @@ To remove the software as well:
 
 | | |
 |---|---|
-| macOS | `sudo /Library/Oarbank/bin/oarbank-uninstall --purge` unloads the service, deletes the node's home (its key, certificate, caches and logs) and removes the programs and **Oarbank Node.app**. Without `--purge` the home stays, and so do the images of [macOS guests](/oarbank/operate/host-session-pools#give-a-module-macos-guests). |
+| macOS | `sudo /Library/Oarbank/bin/oarbank-uninstall --purge` unloads the service, deletes the node's home (its key, certificate, caches and logs) and removes the programs, **Oarbank Node.app** and the `_oarbank` service account. Add `--dry-run` to print what it would do and change nothing (from 2.14.3; earlier versions remove the node all the same). Without `--purge` the home stays, and so do the images of [macOS guests](/oarbank/operate/host-session-pools#give-a-module-macos-guests). |
 | Linux | `sudo apt remove oarbank-agent` or `sudo dnf remove oarbank-agent` stops and removes the service and keeps the node's home, `/var/lib/oarbank`; `sudo apt purge oarbank-agent` also deletes it. |
 | Windows | Uninstall **Oarbank agent** from Installed apps. |
 
