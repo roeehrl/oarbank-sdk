@@ -2,14 +2,14 @@
 title: Reason codes and alerts
 description: What each code from oarbank explain, a job's attempts, a node's protection log and an alert means, how severe it is and what to run to fix it.
 type: reference
-core: '2.14.4'
+core: '2.14.5'
 sidebar:
   order: 2
 ---
 
 Oarbank explains itself with codes. `oarbank explain job <id>` and `oarbank explain node <id>` answer with the
 scheduler's own codes, every attempt ends with one, host protection logs one for each action, and alerts name a rule.
-These tables are generated from the core's contracts (`oarbank.contracts`) for Oarbank 2.14.4.
+These tables are generated from the core's contracts (`oarbank.contracts`) for Oarbank 2.14.5.
 
 Severity runs from P1 (information) to P5 (needs a person now). A **remedy** is an operation you can run with
 `oarbank op <operation> <target>` (preview it with `--dry-run`), or its matching command in
@@ -423,6 +423,7 @@ the values the agent and the coordinator write on an attempt that ended with the
 | `INVALID_SPEC` | The runner rejected the spec (exit 2) | P1 | no / yes | – | `bad_input` |
 | `MISSING_DEPENDENCY` | A node dependency is missing (exit 3); re-doctoring | P1 | yes / no | – | `doctor` |
 | `RETRYABLE` | Transient failure (exit 75); released and retried | P1 | no / no | – | `transient` |
+| `TRANSIENT_LIMIT` | A transient failure that kept coming back; the job is quarantined | P1 | no / yes | – | `transient_limit` |
 | `TIMEOUT` | Hit the {timeout_s} s limit | P1 | yes / yes | – | `timeout` |
 | `LEASE_EXPIRED` | Lease expired (no heartbeat for {seconds} s) | P1 | yes / no | – | `lease_expired` |
 | `AGENT_RESTARTED` | The agent restarted without the attempt | P1 | no / no | – | `agent_restart` |
