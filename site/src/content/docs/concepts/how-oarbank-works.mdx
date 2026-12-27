@@ -93,9 +93,10 @@ each job in its own process container, under the module sandbox, with a fixed en
 result, the agent uploads it with any output files, and the module's coordinator side judges it.
 
 When a job fails, the runner says whose fault it was: the job's, the node's, or nobody's (a transient problem). A
-transient failure is retried without counting against anyone; a node fault counts against the node. Every running
-job holds a lease that is renewed while the job makes progress. If a node goes silent, its leases expire and the jobs
-are handed out again.
+transient failure is retried after a growing wait without counting against anyone, but a job whose transient failures
+keep coming back for over an hour is quarantined; a node fault counts against the node. Every running job holds a lease
+that is renewed while its node reports it; a job that hangs ends at its own time limit. If a node goes silent, its leases
+expire and the jobs are handed out again.
 
 ## Certification: doctors and golden jobs
 

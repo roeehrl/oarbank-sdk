@@ -137,6 +137,11 @@ job crashed (a POSIX signal, or a Windows exception code).
 | none | `false` | **Ends `failed` at once.** | Not charged. |
 | none | unset | Spends a retry; quarantined once they are spent. | The breaker rules. |
 
+A transient failure that keeps coming back does not pass on its own. From core 2.14.5 each retry waits longer (15 s,
+doubling up to 10 min), and from the job's fifth transient failure, once an hour has passed since the first one's attempt
+was granted, the job is quarantined with your `reason` and `detail`. So a timeout of the work itself is not transient:
+leave `fault` out, and the stage's `retry.max_attempts` applies.
+
 So write `fault: "job"` (or exit 2) only for a failure that is the same on every node, such as a configuration error,
 an input the module rejects, or a parameter combination the tool refuses. A failure that might pass on a retry is
 `fault: "job"` with `retryable: true`, or no `failure.json` at all. The coordinator keeps the failure's `reason`
